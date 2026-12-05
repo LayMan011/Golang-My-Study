@@ -90,6 +90,7 @@ type ThemeRepositoryPostgres interface {
 
 	DeleteTheme(
 		ctx context.Context,
+		userID int,
 		id int,
 	) error
 

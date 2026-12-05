@@ -138,7 +138,7 @@ func TestUserService_DeleteUser(t *testing.T) {
 				t.Fatalf("CreateUser() returned unexpected error: %v", err)
 			}
 
-			if err := service.DeleteUser(ctx, created.ID); err != nil {
+			if err := service.DeleteUser(ctx, created.ID, created.ID); err != nil {
 				t.Fatalf("DeleteUser() returned unexpected error: %v", err)
 			}
 		})

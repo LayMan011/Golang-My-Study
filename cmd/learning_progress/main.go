@@ -81,24 +81,25 @@ func main() {
 	redisConfig := core_goredis_pool.MustGetRedisConfig()
 	redisClient := core_goredis_pool.CreateRedisClientMust(redisConfig)
 	defer redisClient.Close()
+	auth := core_http_middleware.AuthMiddleware(redisClient)
 
 	logger.Debug("initializing feature", zap.String("feature", "themes_user"))
 	themesUserRepository := themes_user_postgres_repository.NewThemeUserRepository(pool)
 	themesUserRepositoryRedis := themes_user_redis_repository.NewThemesUserRepository(redisClient)
 	themesUserService := themes_user_service.NewThemeUserService(themesUserRepository, themesUserRepositoryRedis)
-	themesUserTransportHTTP := themes_user_transport_http.NewThemeUserHTTPHandler(themesUserService)
+	themesUserTransportHTTP := themes_user_transport_http.NewThemeUserHTTPHandler(themesUserService, auth)
 
 	logger.Debug("initializing feature", zap.String("feature", "users"))
 	usersRepositoryPostgres := users_postgres_repository.NewUsersRepository(pool)
 	usersRepositoryRedis := users_redis_repository.NewUsersRepository(redisClient)
 	usersService := users_service.NewUsersService(usersRepositoryPostgres, usersRepositoryRedis, themesUserRepository, themesUserRepositoryRedis)
-	usersTranspostHTTP := users_transport_http.NewUsersHTTPHandler(usersService)
+	usersTranspostHTTP := users_transport_http.NewUsersHTTPHandler(usersService, auth)
 
 	logger.Debug("initializing feature", zap.String("feature", "themes"))
 	themesRepositoryPostgres := themes_postgres_repository.NewThemeRepository(pool)
 	themesRepositoryRedis := themes_redis_repository.NewThemesRepository(redisClient)
 	themesService := themes_service.NewThemeService(themesRepositoryPostgres, themesRepositoryRedis, themesUserRepository, themesUserRepositoryRedis)
-	themesTransportHTTP := themes_transport_http.NewThemesHTTPHandler(themesService)
+	themesTransportHTTP := themes_transport_http.NewThemesHTTPHandler(themesService, auth)
 
 	logger.Debug("initializing feature", zap.String("feature", "lessons"))
 	lessonsClient, err := lessonsgrpc.New(cfg.LessonsGRPCAddress)
@@ -120,7 +121,7 @@ func main() {
 		defer close(cleanupDone)
 		cleanupWorker.Run(cleanupCtx)
 	}()
-	
+
 	// Stop delivery before closing the gRPC client or PostgreSQL pool.
 	defer func() {
 		stopCleanup()
@@ -128,7 +129,7 @@ func main() {
 	}()
 
 	lessonsService := lessons_service.NewLessonsService(lessonsClient, themesRepositoryPostgres, themesUserRepository)
-	lessonsTransportHTTP := lessons_transport_http.NewLessonsHTTPHandler(lessonsService, core_http_middleware.AuthMiddleware(redisClient))
+	lessonsTransportHTTP := lessons_transport_http.NewLessonsHTTPHandler(lessonsService, auth)
 
 	logger.Debug("initializing feature", zap.String("feature", "statistics"))
 	statisticsRepository := statistics_postgres_repository.NewStatisticsRepository(pool)

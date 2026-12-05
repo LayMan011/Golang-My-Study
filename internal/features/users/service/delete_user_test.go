@@ -59,7 +59,7 @@ func TestDeleteUser_PostgresConflictLeavesSessionsActive(t *testing.T) {
 
 	service := NewUsersService(postgresRepo, redisRepo, &themeUserCachePostgresStub{}, &themeUserCacheRedisStub{})
 
-	err = service.DeleteUser(ctx, 42)
+	err = service.DeleteUser(ctx, 42, 42)
 	if !errors.Is(err, core_errors.ErrConflict) {
 		t.Fatalf("DeleteUser() error = %v, want %v", err, core_errors.ErrConflict)
 	}
@@ -95,7 +95,7 @@ func TestUserService_DeleteUser_GetIDsErrorDoesNotDeleteUser(t *testing.T) {
 		themeUserCachePostgres: themeUserPostgres,
 	}
 
-	err = service.DeleteUser(ctx, userID)
+	err = service.DeleteUser(ctx, userID, userID)
 
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("DeleteUser() error = %v, want wrapped error %v", err, wantErr)
@@ -103,5 +103,20 @@ func TestUserService_DeleteUser_GetIDsErrorDoesNotDeleteUser(t *testing.T) {
 
 	if themeUserPostgres.getIDsByThemeIDCalls != 1 {
 		t.Errorf("GetIDsByUserID calls = %d, want 1", themeUserPostgres.getIDsByThemeIDCalls)
+	}
+}
+
+func TestDeleteUserRejectsUnauthenticatedAndForeignActors(t *testing.T) {
+	service := &UserService{}
+	for _, tc := range []struct {
+		actorID int
+		want    error
+	}{
+		{0, core_errors.ErrUnauthenticated},
+		{7, core_errors.ErrPermissionDenied},
+	} {
+		if err := service.DeleteUser(context.Background(), tc.actorID, 42); !errors.Is(err, tc.want) {
+			t.Errorf("DeleteUser() with actor %d = %v, want %v", tc.actorID, err, tc.want)
+		}
 	}
 }

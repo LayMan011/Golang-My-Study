@@ -326,7 +326,7 @@ func TestApplicationErrors(t *testing.T) {
 		status int
 	}{
 		{coreerrors.ErrNotFound, 404}, {coreerrors.ErrConflict, 409}, {coreerrors.ErrFailedPrecondition, 409},
-		{coreerrors.ErrLessonsUnavailable, 503}, {context.DeadlineExceeded, 504}, {coreerrors.ErrLessonsInvalidResponse, 502},
+		{fmt.Errorf("rpc error: dial tcp 10.0.0.42:50051: connect: connection refused: %w", coreerrors.ErrLessonsUnavailable), 503}, {context.DeadlineExceeded, 504}, {coreerrors.ErrLessonsInvalidResponse, 502},
 		{coreerrors.ErrLessonsFailure, 502}, {coreerrors.ErrInvalidArgument, 400}, {coreerrors.ErrResourceExhausted, 429},
 		{coreerrors.ErrOutOfRange, 400}, {errors.New("database failure"), 500},
 	}
@@ -337,6 +337,10 @@ func TestApplicationErrors(t *testing.T) {
 			w := perform(h, "GET", "/themes/7/program", "", tokens[11])
 			if w.Code != tt.status {
 				t.Fatalf("status=%d want=%d body=%s", w.Code, tt.status, w.Body.String())
+			}
+			wantBody := fmt.Sprintf(`{"error":%q,"message":"lessons request failed"}`+"\n", http.StatusText(tt.status))
+			if got := w.Body.String(); got != wantBody {
+				t.Errorf("body=%q want=%q", got, wantBody)
 			}
 		})
 	}

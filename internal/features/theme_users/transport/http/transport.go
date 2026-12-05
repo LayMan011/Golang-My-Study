@@ -5,10 +5,12 @@ import (
 	"net/http"
 
 	"github.com/LayMan011/Golang-My-Study/internal/core/domain"
+	core_http_middleware "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/middleware"
 	core_http_server "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/server"
 )
 
 type ThemeUserHTTPHandler struct {
+	auth             core_http_middleware.Middleware
 	themeUserService ThemeUserService
 }
 
@@ -33,6 +35,7 @@ type ThemeUserService interface {
 
 	DeleteThemeUser(
 		ctx context.Context,
+		userID int,
 		themeUserID int,
 	) error
 
@@ -45,8 +48,10 @@ type ThemeUserService interface {
 
 func NewThemeUserHTTPHandler(
 	themeUserRepository ThemeUserService,
+	auth core_http_middleware.Middleware,
 ) *ThemeUserHTTPHandler {
 	return &ThemeUserHTTPHandler{
+		auth:             auth,
 		themeUserService: themeUserRepository,
 	}
 }
@@ -64,9 +69,10 @@ func (h *ThemeUserHTTPHandler) Routes() []core_http_server.Route {
 			Handler: h.GetThemesUser,
 		},
 		{
-			Method:  http.MethodDelete,
-			Path:    "/themes_user/{id}",
-			Handler: h.DeleteThemeUser,
+			Method:     http.MethodDelete,
+			Path:       "/themes_user/{id}",
+			Handler:    h.DeleteThemeUser,
+			Middleware: []core_http_middleware.Middleware{h.auth},
 		},
 		{
 			Method:  http.MethodGet,

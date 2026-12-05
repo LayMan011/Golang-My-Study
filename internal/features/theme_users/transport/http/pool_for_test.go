@@ -58,6 +58,7 @@ func (s *getThemesUserServiceStub) GetThemeUser(
 
 func (s *getThemesUserServiceStub) DeleteThemeUser(
 	ctx context.Context,
+	actorID int,
 	themeUserID int,
 ) error {
 	return nil

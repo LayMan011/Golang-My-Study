@@ -136,10 +136,32 @@ func TestPostgresCleanupLifecycle(t *testing.T) {
 		return n
 	}
 
+	t.Run("foreign deletes leave cleanup queue empty", func(t *testing.T) {
+		reset()
+		author, member, course, enrollment := fixtures()
+		courses := themes.NewThemeRepository(db)
+		records := enrollments.NewThemeUserRepository(db)
+		if err := courses.DeleteTheme(ctx, int(member), int(course)); !errors.Is(err, coreerrors.ErrPermissionDenied) {
+			t.Fatalf("delete another user's course: %v", err)
+		}
+		if err := records.DeleteThemeUser(ctx, int(author), int(enrollment)); !errors.Is(err, coreerrors.ErrPermissionDenied) {
+			t.Fatalf("delete another user's enrollment: %v", err)
+		}
+		if n := pending(); n != 0 {
+			t.Fatalf("denied deletes queued %d cleanup events", n)
+		}
+		if _, err := courses.GetTheme(ctx, int(course)); err != nil {
+			t.Fatalf("get course after denied delete: %v", err)
+		}
+		if _, err := records.GetThemeUser(ctx, int(enrollment)); err != nil {
+			t.Fatalf("get enrollment after denied delete: %v", err)
+		}
+	})
+
 	t.Run("delete enrollment", func(t *testing.T) {
 		reset()
-		_, _, course, enrollment := fixtures()
-		if err := enrollments.NewThemeUserRepository(db).DeleteThemeUser(ctx, int(enrollment)); err != nil {
+		_, member, course, enrollment := fixtures()
+		if err := enrollments.NewThemeUserRepository(db).DeleteThemeUser(ctx, int(member), int(enrollment)); err != nil {
 			t.Fatal(err)
 		}
 		spy := &cleanupSpy{}
@@ -150,8 +172,8 @@ func TestPostgresCleanupLifecycle(t *testing.T) {
 	})
 	t.Run("delete course includes cascade", func(t *testing.T) {
 		reset()
-		_, _, course, _ := fixtures()
-		if err := themes.NewThemeRepository(db).DeleteTheme(ctx, int(course)); err != nil {
+		author, _, course, _ := fixtures()
+		if err := themes.NewThemeRepository(db).DeleteTheme(ctx, int(author), int(course)); err != nil {
 			t.Fatal(err)
 		}
 		if pending() != 1 {
@@ -202,8 +224,8 @@ func TestPostgresCleanupLifecycle(t *testing.T) {
 	})
 	t.Run("retry survives new worker", func(t *testing.T) {
 		reset()
-		_, _, _, enrollment := fixtures()
-		if err := enrollments.NewThemeUserRepository(db).DeleteThemeUser(ctx, int(enrollment)); err != nil {
+		_, member, _, enrollment := fixtures()
+		if err := enrollments.NewThemeUserRepository(db).DeleteThemeUser(ctx, int(member), int(enrollment)); err != nil {
 			t.Fatal(err)
 		}
 		failure := errors.New("Lessons temporarily unavailable")
@@ -233,8 +255,8 @@ func TestPostgresCleanupLifecycle(t *testing.T) {
 	})
 	t.Run("expired leases and stale acknowledgements", func(t *testing.T) {
 		reset()
-		_, _, course, _ := fixtures()
-		if err := themes.NewThemeRepository(db).DeleteTheme(ctx, int(course)); err != nil {
+		author, _, course, _ := fixtures()
+		if err := themes.NewThemeRepository(db).DeleteTheme(ctx, int(author), int(course)); err != nil {
 			t.Fatal(err)
 		}
 		old, err := store.Claim(ctx, time.Minute)

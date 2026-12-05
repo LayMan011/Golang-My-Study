@@ -84,6 +84,7 @@ func (r *postgresRepoStub) GetTheme(
 
 func (r *postgresRepoStub) DeleteTheme(
 	ctx context.Context,
+	actorID int,
 	id int,
 ) error {
 	if r.err != nil {
@@ -92,6 +93,9 @@ func (r *postgresRepoStub) DeleteTheme(
 
 	for i, theme := range r.themes {
 		if theme.ID == id {
+			if theme.AuthorUserID != actorID {
+				return core_errors.ErrPermissionDenied
+			}
 			r.themes = append(r.themes[:i], r.themes[i+1:]...)
 			return nil
 		}

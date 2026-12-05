@@ -4,14 +4,20 @@ import (
 	"context"
 	"fmt"
 
+	core_errors "github.com/LayMan011/Golang-My-Study/internal/core/errors"
 	core_logger "github.com/LayMan011/Golang-My-Study/internal/core/logger"
 	"go.uber.org/zap"
 )
 
 func (s *ThemeService) DeleteTheme(
 	ctx context.Context,
+	userID int,
 	id int,
 ) error {
+	if userID <= 0 {
+		return core_errors.ErrUnauthenticated
+	}
+
 	log := core_logger.FromContext(ctx)
 
 	theme_user_ids, err := s.themeUserCachePostgres.GetIDsByThemeID(ctx, id)
@@ -19,7 +25,7 @@ func (s *ThemeService) DeleteTheme(
 		return fmt.Errorf("get theme_user IDs for theme %d: %w", id, err)
 	}
 
-	if err := s.themeRepositoryPostgres.DeleteTheme(ctx, id); err != nil {
+	if err := s.themeRepositoryPostgres.DeleteTheme(ctx, userID, id); err != nil {
 		return fmt.Errorf("delete theme from repository: %w", err)
 	}
 

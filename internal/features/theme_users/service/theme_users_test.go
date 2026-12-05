@@ -157,7 +157,7 @@ func TestThemeUserService_DeleteThemeUser(t *testing.T) {
 				t.Fatalf("CreateThemeUser() returned unexpected error: %v", err)
 			}
 
-			if err := service.DeleteThemeUser(ctx, created.ID); err != nil {
+			if err := service.DeleteThemeUser(ctx, created.UserID, created.ID); err != nil {
 				t.Fatalf("DeleteThemeUser() returned unexpected error: %v", err)
 			}
 		})

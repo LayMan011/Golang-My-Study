@@ -44,6 +44,17 @@ func (h *HTTPResponseHandler) NoContentResponse() {
 }
 
 func (h *HTTPResponseHandler) ErrorResponse(err error, msg string) {
+	statusCode := h.logError(err, msg)
+	h.errorResponse(statusCode, err.Error(), msg)
+}
+
+// PublicErrorResponse logs the full error and sends standard HTTP status text.
+func (h *HTTPResponseHandler) PublicErrorResponse(err error, msg string) {
+	statusCode := h.logError(err, msg)
+	h.errorResponse(statusCode, http.StatusText(statusCode), msg)
+}
+
+func (h *HTTPResponseHandler) logError(err error, msg string) int {
 	var (
 		statusCode int
 		logFunc    func(string, ...zap.Field)
@@ -92,12 +103,7 @@ func (h *HTTPResponseHandler) ErrorResponse(err error, msg string) {
 	}
 
 	logFunc(msg, zap.Error(err))
-
-	h.errorResponse(
-		statusCode,
-		err,
-		msg,
-	)
+	return statusCode
 }
 
 func (h *HTTPResponseHandler) PanicResponse(p any, msg string) {
@@ -106,20 +112,16 @@ func (h *HTTPResponseHandler) PanicResponse(p any, msg string) {
 
 	h.log.Error(msg, zap.Error(err))
 
-	h.errorResponse(
-		statusCode,
-		err,
-		msg,
-	)
+	h.errorResponse(statusCode, err.Error(), msg)
 }
 
 func (h *HTTPResponseHandler) errorResponse(
 	statusCode int,
-	err error,
+	errorText string,
 	msg string,
 ) {
 	response := ErrorResponse{
-		Error:   err.Error(),
+		Error:   errorText,
 		Message: msg,
 	}
 

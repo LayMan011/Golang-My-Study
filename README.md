@@ -2,11 +2,31 @@ golang project
 
 ## Уроки, разделы и прохождение (Lessons)
 
-Приложение вызывает отдельный сервис Lessons по gRPC. Локально запустите Lessons
-на порту 9092, затем основное приложение. Адрес задаётся через `LESSONS_GRPC_ADDR`:
+Приложение вызывает отдельный сервис Lessons по gRPC. Для локального запуска
+подготовьте `.env` по образцу `.env.example` и поднимите инфраструктуру основного приложения.
 
 ```bash
+make env-up            # PostgreSQL в Docker
+make env-port-forward  # Доступ к PostgreSQL с хоста через 127.0.0.1:5432
+make redis-up          # Redis в Docker
+make migrate-up        # После готовности PostgreSQL
+```
+
+Этим командам `GOPRIVATE` не нужен. Для запуска также поднимите отдельный сервис
+Lessons на порту 9092. Для запуска или сборки основного приложения добавьте
+`github.com/diekinari/lessons` к действующему `GOPRIVATE` на время выбранной
+команды. `go env GOPRIVATE` учитывает переменную окружения и сохранённую
+конфигурацию Go. Если список пуст, Lessons станет его единственной записью.
+
+```bash
+current_goprivate="$(go env GOPRIVATE)"
+lessons_goprivate="${current_goprivate:+$current_goprivate,}github.com/diekinari/lessons"
+
+# Запуск с локальным сервисом Lessons
 LESSONS_GRPC_ADDR=localhost:9092 make project-run
+
+# Или сборка приложения
+go build ./cmd/learning_progress
 ```
 
 При запуске `progress` в Docker Desktop значение по умолчанию —

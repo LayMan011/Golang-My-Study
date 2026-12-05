@@ -9,24 +9,31 @@ import (
 
 func (r *ThemeUserRepository) DeleteThemeUser(
 	ctx context.Context,
+	userID int,
 	themeUserID int,
 ) error {
 	ctx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
 	defer cancel()
 
 	query := `
-	DELETE FROM progress.themes_user
-	WHERE id=$1;
+	WITH deleted AS (
+		DELETE FROM progress.themes_user
+		WHERE id = $1 AND user_id = $2
+		RETURNING id
+	)
+	SELECT EXISTS (SELECT 1 FROM deleted),
+	       EXISTS (SELECT 1 FROM progress.themes_user WHERE id = $1);
 	`
 
-	cmdTag, err := r.pool.Exec(ctx, query, themeUserID)
-	if err != nil {
-		return fmt.Errorf("exec query: %w", err)
+	var deleted, exists bool
+	if err := r.pool.QueryRow(ctx, query, themeUserID, userID).Scan(&deleted, &exists); err != nil {
+		return fmt.Errorf("delete themes_user: %w", err)
 	}
-
-	if cmdTag.RowsAffected() == 0 {
-		return fmt.Errorf("theme with id='%d': %w", themeUserID, core_errors.ErrNotFound)
+	if deleted {
+		return nil
 	}
-
-	return nil
+	if exists {
+		return core_errors.ErrPermissionDenied
+	}
+	return core_errors.ErrNotFound
 }

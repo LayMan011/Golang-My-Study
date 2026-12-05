@@ -21,24 +21,24 @@ var validate = validator.New()
 
 type requestScope struct {
 	ctx      context.Context
-	userID  int
+	userID   int
 	courseID int
 	response *response.HTTPResponseHandler
 }
 
-func (s *requestScope) fail(err error) { s.response.ErrorResponse(err, "lessons request failed") }
+func (s *requestScope) fail(err error) { s.response.PublicErrorResponse(err, "lessons request failed") }
 
 func (h *LessonsHTTPHandler) scope(w http.ResponseWriter, r *http.Request) (*requestScope, bool) {
 	ctx := r.Context()
 	result := response.NewHTTPResponseHandler(logger.FromContext(ctx), w)
 	userID, ok := middleware.UserIDFromContext(ctx)
 	if !ok {
-		result.ErrorResponse(coreerrors.ErrUnauthenticated, "authentication required")
+		result.PublicErrorResponse(coreerrors.ErrUnauthenticated, "authentication required")
 		return nil, false
 	}
 	courseID, err := request.GetInPathValue(r, "course_id")
 	if err != nil || courseID <= 0 {
-		result.ErrorResponse(coreerrors.ErrInvalidArgument, "invalid course ID")
+		result.PublicErrorResponse(coreerrors.ErrInvalidArgument, "invalid course ID")
 		return nil, false
 	}
 	return &requestScope{ctx: ctx, userID: userID, courseID: courseID, response: result}, true

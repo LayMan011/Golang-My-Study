@@ -76,7 +76,7 @@ func Test_Delete_User_With_Theme(t *testing.T) {
 		t.Fatalf("get theme before delete: %v", err)
 	}
 
-	err = features.UsersService.DeleteUser(ctx, user.ID)
+	err = features.UsersService.DeleteUser(ctx, user.ID, user.ID)
 
 	if !errors.Is(err, core_errors.ErrConflict) {
 		t.Fatalf("expected ErrConflict, got %v", err)
@@ -175,7 +175,7 @@ func Test_Delete_Theme_With_ThemeUser(t *testing.T) {
 		t.Fatalf("expected theme_user %d in GetThemesUser before delete", theme_user.ID)
 	}
 
-	if err := features.ThemesService.DeleteTheme(ctx, theme.ID); err != nil {
+	if err := features.ThemesService.DeleteTheme(ctx, theme.AuthorUserID, theme.ID); err != nil {
 		t.Fatalf("delete theme: %v", err)
 	}
 
@@ -323,7 +323,7 @@ func Test_Delete_User_With_ThemeUser(t *testing.T) {
 		t.Fatalf("expected theme_user %d in GetThemesUser before delete", theme_user.ID)
 	}
 
-	if err := features.UsersService.DeleteUser(ctx, user_2.ID); err != nil {
+	if err := features.UsersService.DeleteUser(ctx, user_2.ID, user_2.ID); err != nil {
 		t.Fatalf("delete user: %v", err)
 	}
 

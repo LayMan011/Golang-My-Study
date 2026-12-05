@@ -1,13 +1,13 @@
-# Для справки и настройки Go файл .env не требуется.
+# Для справки файл .env не требуется.
 # Без явной цели make по-прежнему запускает env-up.
-ifneq ($(filter-out help go-private,$(or $(MAKECMDGOALS),env-up)),)
+ifneq ($(filter-out help,$(or $(MAKECMDGOALS),env-up)),)
 include .env
 endif
 export
 
 export PROJECT_ROOT=${shell pwd}
 
-.PHONY: env-up env-down env-cleanup env-port-forward env-port-close redis-up redis-down migrate-create migrate-up migrate-down migrate-action migrate-version migrate-force test-db-up test-db-down migrate-cycle-test migrate-action-test logs-cleanup project-run progress-deploy progress-undeploy swagger-gen ps make-memprofile tool-pprof tool-trace cover test go-private help
+.PHONY: env-up env-down env-cleanup env-port-forward env-port-close redis-up redis-down migrate-create migrate-up migrate-down migrate-action migrate-version migrate-force test-db-up test-db-down migrate-cycle-test migrate-action-test logs-cleanup project-run progress-deploy progress-undeploy swagger-gen ps make-memprofile tool-pprof tool-trace cover test help
 
 env-up: ## Запустить PostgreSQL в Docker в фоновом режиме.
 	@docker compose up -d project-postgres
@@ -170,9 +170,6 @@ cover: ## Запустить короткие тесты с race detector и с�
 
 test: ## Запустить все тесты с race detector.
 	@go test -race ./...
-
-go-private: ## Сохранить github.com/diekinari/lessons в GOPRIVATE, заменив прежнее значение.
-	go env -w GOPRIVATE=github.com/diekinari/lessons
 
 help: ## Показать команды Makefile и пояснения к ним.
 	@awk 'BEGIN { FS = ":.*## " } /^[a-zA-Z0-9_-]+:.*## / { printf "  %-22s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)

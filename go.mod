@@ -4,7 +4,7 @@ go 1.26.4
 
 require (
 	github.com/alicebob/miniredis/v2 v2.40.0
-	github.com/diekinari/lessons/api/lessonspb v0.1.1-0.20261202094507-583ab6e6a175
+	github.com/diekinari/lessons/api/lessonspb v0.2.0
 	github.com/go-playground/validator/v10 v10.30.3
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/golang-migrate/migrate/v4 v4.20.1

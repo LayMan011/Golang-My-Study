@@ -105,6 +105,7 @@ func (r *postgresRepoStub) GetThemeUserByUserID(
 
 func (r *postgresRepoStub) DeleteThemeUser(
 	ctx context.Context,
+	actorID int,
 	themeUserID int,
 ) error {
 	if r.err != nil {
@@ -113,6 +114,9 @@ func (r *postgresRepoStub) DeleteThemeUser(
 
 	for i, themeUser := range r.themes_user {
 		if themeUser.ID == themeUserID {
+			if themeUser.UserID != actorID {
+				return core_errors.ErrPermissionDenied
+			}
 			r.themes_user = append(r.themes_user[:i], r.themes_user[i+1:]...)
 			return nil
 		}
