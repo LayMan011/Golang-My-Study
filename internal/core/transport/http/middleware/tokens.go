@@ -15,7 +15,10 @@ import (
 
 type contextKey string
 
-const ctxKeyLogin contextKey = "login"
+const (
+	ctxKeyLogin  contextKey = "login"
+	ctxKeyUserID contextKey = "user_id"
+)
 
 func AuthMiddleware(pool core_redis_pool.Pool) Middleware {
 	return func(next http.Handler) http.Handler {
@@ -33,8 +36,8 @@ func AuthMiddleware(pool core_redis_pool.Pool) Middleware {
 			}
 			accessToken := parts[1]
 
-			subject, jti, err := parseTokenClaims(accessToken)
-			if err != nil || subject == "" || jti == "" {
+			subject, jti, userID, err := parseTokenClaims(accessToken)
+			if err != nil || subject == "" || jti == "" || userID <= 0 {
 				http.Error(w, "invalid token", http.StatusUnauthorized)
 				return
 			}
@@ -56,8 +59,9 @@ func AuthMiddleware(pool core_redis_pool.Pool) Middleware {
 				return
 			}
 
-			ctxWithLogin := context.WithValue(r.Context(), ctxKeyLogin, subject)
-			next.ServeHTTP(w, r.WithContext(ctxWithLogin))
+			ctx := context.WithValue(r.Context(), ctxKeyLogin, subject)
+			ctx = context.WithValue(ctx, ctxKeyUserID, userID)
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }
@@ -65,6 +69,11 @@ func AuthMiddleware(pool core_redis_pool.Pool) Middleware {
 func LoginFromContext(ctx context.Context) (string, bool) {
 	login, ok := ctx.Value(ctxKeyLogin).(string)
 	return login, ok
+}
+
+func UserIDFromContext(ctx context.Context) (int, bool) {
+    userID, ok := ctx.Value(ctxKeyUserID).(int)
+    return userID, ok && userID > 0
 }
 
 func getToken(ctx context.Context, key string, pool core_redis_pool.Pool) (domain.TokenPair, error) {
@@ -103,11 +112,10 @@ func getToken(ctx context.Context, key string, pool core_redis_pool.Pool) (domai
 	return t, nil
 }
 
-func parseTokenClaims(tokenString string) (subject, jti string, err error) {
+func parseTokenClaims(tokenString string) (subject, jti string, userID int, err error) {
 	claims, err := domain.ParseToken(tokenString)
 	if err != nil {
-		return "", "", err
+		return "", "", 0, err
 	}
-
-	return claims.Subject, claims.ID, nil
+	return claims.Subject, claims.ID, claims.UserID, nil
 }

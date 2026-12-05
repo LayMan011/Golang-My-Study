@@ -1,6 +1,7 @@
 package core_http_response
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +31,7 @@ func (h *HTTPResponseHandler) JSONResponse(
 	reponseBody any,
 	statusCode int,
 ) {
+	h.rw.Header().Set("Content-Type", "application/json; charset=utf-8")
 	h.rw.WriteHeader(statusCode)
 
 	if err := json.NewEncoder(h.rw).Encode(reponseBody); err != nil {
@@ -48,6 +50,30 @@ func (h *HTTPResponseHandler) ErrorResponse(err error, msg string) {
 	)
 
 	switch {
+	case errors.Is(err, core_errors.ErrUnauthenticated):
+		statusCode = http.StatusUnauthorized
+		logFunc = h.log.Warn
+	case errors.Is(err, core_errors.ErrPermissionDenied):
+		statusCode = http.StatusForbidden
+		logFunc = h.log.Warn
+	case errors.Is(err, core_errors.ErrFailedPrecondition):
+		statusCode = http.StatusConflict
+		logFunc = h.log.Warn
+	case errors.Is(err, core_errors.ErrResourceExhausted):
+		statusCode = http.StatusTooManyRequests
+		logFunc = h.log.Warn
+	case errors.Is(err, core_errors.ErrOutOfRange):
+		statusCode = http.StatusBadRequest
+		logFunc = h.log.Warn
+	case errors.Is(err, core_errors.ErrLessonsUnavailable):
+		statusCode = http.StatusServiceUnavailable
+		logFunc = h.log.Error
+	case errors.Is(err, context.DeadlineExceeded):
+		statusCode = http.StatusGatewayTimeout
+		logFunc = h.log.Warn
+	case errors.Is(err, core_errors.ErrLessonsInvalidResponse), errors.Is(err, core_errors.ErrLessonsFailure):
+		statusCode = http.StatusBadGateway
+		logFunc = h.log.Error
 	case errors.Is(err, core_errors.ErrInvalidArgument):
 		statusCode = http.StatusBadRequest
 		logFunc = h.log.Warn

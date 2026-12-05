@@ -14,6 +14,8 @@ import (
 	core_goredis_pool "github.com/LayMan011/Golang-My-Study/internal/core/repository/redis/pool/goredis"
 	core_http_middleware "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/middleware"
 	core_http_server "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/server"
+	lessons_service "github.com/LayMan011/Golang-My-Study/internal/features/lessons/service"
+	lessons_transport_http "github.com/LayMan011/Golang-My-Study/internal/features/lessons/transport/http"
 	statistics_postgres_repository "github.com/LayMan011/Golang-My-Study/internal/features/statistics/repository/postgres"
 	statistics_service "github.com/LayMan011/Golang-My-Study/internal/features/statistics/service"
 	statistics_transport_http "github.com/LayMan011/Golang-My-Study/internal/features/statistics/transport/http"
@@ -29,6 +31,9 @@ import (
 	users_redis_repository "github.com/LayMan011/Golang-My-Study/internal/features/users/repository/redis"
 	users_service "github.com/LayMan011/Golang-My-Study/internal/features/users/service"
 	users_transport_http "github.com/LayMan011/Golang-My-Study/internal/features/users/transport/http"
+	lessonscleanup "github.com/LayMan011/Golang-My-Study/internal/integrations/lessons/cleanup"
+	cleanuppostgres "github.com/LayMan011/Golang-My-Study/internal/integrations/lessons/cleanup/postgres"
+	lessonsgrpc "github.com/LayMan011/Golang-My-Study/internal/integrations/lessons/grpc"
 	"go.uber.org/zap"
 
 	_ "github.com/LayMan011/Golang-My-Study/docs"
@@ -39,6 +44,9 @@ import (
 // @description Learning Progress REST-API scheme
 // @host 		127.0.0.1:5050
 // @BasePath 	/api/v1
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
 func main() {
 	cfg := core_config.NewConfigMust()
 	time.Local = cfg.TimeZone
@@ -92,6 +100,36 @@ func main() {
 	themesService := themes_service.NewThemeService(themesRepositoryPostgres, themesRepositoryRedis, themesUserRepository, themesUserRepositoryRedis)
 	themesTransportHTTP := themes_transport_http.NewThemesHTTPHandler(themesService)
 
+	logger.Debug("initializing feature", zap.String("feature", "lessons"))
+	lessonsClient, err := lessonsgrpc.New(cfg.LessonsGRPCAddress)
+	if err != nil {
+		logger.Error("failed to create lessons client", zap.Error(err))
+		return
+	}
+	defer lessonsClient.Close()
+
+	cleanupStore := cleanuppostgres.NewStore(pool)
+	if err := cleanupStore.Check(ctx); err != nil {
+		logger.Fatal("failed to initialize lessons cleanup; apply database migrations", zap.Error(err))
+	}
+
+	cleanupWorker := lessonscleanup.NewWorker(cleanupStore, lessonsClient, logger.Logger)
+	cleanupCtx, stopCleanup := context.WithCancel(ctx)
+	cleanupDone := make(chan struct{})
+	go func() {
+		defer close(cleanupDone)
+		cleanupWorker.Run(cleanupCtx)
+	}()
+	
+	// Stop delivery before closing the gRPC client or PostgreSQL pool.
+	defer func() {
+		stopCleanup()
+		<-cleanupDone
+	}()
+
+	lessonsService := lessons_service.NewLessonsService(lessonsClient, themesRepositoryPostgres, themesUserRepository)
+	lessonsTransportHTTP := lessons_transport_http.NewLessonsHTTPHandler(lessonsService, core_http_middleware.AuthMiddleware(redisClient))
+
 	logger.Debug("initializing feature", zap.String("feature", "statistics"))
 	statisticsRepository := statistics_postgres_repository.NewStatisticsRepository(pool)
 	statisticsService := statistics_service.NewStatisticsService(statisticsRepository)
@@ -113,6 +151,7 @@ func main() {
 	apiVersionRouterV1.RegisterRouters(themesTransportHTTP.Routes()...)
 	apiVersionRouterV1.RegisterRouters(statisticsTransportHTTP.Routes()...)
 	apiVersionRouterV1.RegisterRouters(themesUserTransportHTTP.Routes()...)
+	apiVersionRouterV1.RegisterRouters(lessonsTransportHTTP.Routes()...)
 
 	/*
 		Example of usage apiVersionRouterV2 with separate Middlewares
