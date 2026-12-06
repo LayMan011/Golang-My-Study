@@ -1,6 +1,7 @@
 package lessons_transport_http
 
 import (
+	_ "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/response" // Swagger error schema.
 	"net/http"
 
 	"github.com/LayMan011/Golang-My-Study/internal/core/domain"

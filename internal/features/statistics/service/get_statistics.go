@@ -7,6 +7,9 @@ import (
 
 	"github.com/LayMan011/Golang-My-Study/internal/core/domain"
 	core_errors "github.com/LayMan011/Golang-My-Study/internal/core/errors"
+	logger "github.com/LayMan011/Golang-My-Study/internal/core/logger"
+	"github.com/LayMan011/Golang-My-Study/internal/integrations/lessons/summary"
+	"go.uber.org/zap"
 )
 
 func (s *StatisticsService) GetStatistics(
@@ -29,9 +32,16 @@ func (s *StatisticsService) GetStatistics(
 		return domain.Statistics{}, fmt.Errorf("get themes from repository: %w", err)
 	}
 
-	statistics := calcStatistics(themes)
+	enriched, err := summary.Enrich(ctx, s.lessons, themes)
+	if err != nil {
+		if ctx.Err() == nil && summary.IsUnavailable(err) {
+			logger.FromContext(ctx).Warn("statistics progress temporarily unavailable", zap.Error(err))
+			return domain.Statistics{ThemesCreated: len(themes)}, nil
+		}
+		return domain.Statistics{}, fmt.Errorf("load progress for statistics: %w", err)
+	}
 
-	return statistics, nil
+	return calcStatistics(enriched), nil
 }
 
 func calcStatistics(themes []domain.ThemeUser) domain.Statistics {

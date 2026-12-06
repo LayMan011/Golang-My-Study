@@ -63,11 +63,3 @@ func (s *getThemesUserServiceStub) DeleteThemeUser(
 ) error {
 	return nil
 }
-
-func (s *getThemesUserServiceStub) PatchThemeUser(
-	ctx context.Context,
-	themeUserID int,
-	themeUserPatch domain.ThemeUserPatch,
-) (domain.ThemeUser, error) {
-	return domain.ThemeUser{}, nil
-}
