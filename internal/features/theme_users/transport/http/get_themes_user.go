@@ -4,17 +4,16 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/LayMan011/Golang-My-Study/internal/core/domain"
 	core_logger "github.com/LayMan011/Golang-My-Study/internal/core/logger"
 	core_http_request "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/request"
 	core_http_response "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/response"
 )
 
-type GetThemesUserResponse []domain.ThemeUser
+type GetThemesUserResponse []ThemeUserDTOResponse
 
 // GetThemes	godoc
 // @Summary		Список тем пользователя
-// @Description Получение списка тем пользователя с опциональной пагинацией
+// @Description Возвращает список записей на курсы с актуальными итогами Lessons и опциональной пагинацией. При временной недоступности Lessons возвращает сведения о записи, progress_status=unavailable и null в полях прогресса.
 // @Tags		themes_user
 // @Produce 	json
 // @Param		user_id query int false "Фильтрация задач по ID автора"
@@ -24,6 +23,7 @@ type GetThemesUserResponse []domain.ThemeUser
 // @Success 	200 {object} GetThemesUserResponse "Успешное получение списка тем пользователя"
 // @Failure 	400 {object} core_http_response.ErrorResponse "Bad request"
 // @Failure 	500 {object} core_http_response.ErrorResponse "Internal server error"
+// @Failure 	409 {object} core_http_response.ErrorResponse
 // @Router 		/themes_user [get]
 func (h *ThemeUserHTTPHandler) GetThemesUser(rw http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -44,13 +44,19 @@ func (h *ThemeUserHTTPHandler) GetThemesUser(rw http.ResponseWriter, r *http.Req
 	if err != nil {
 		responseHandler.ErrorResponse(
 			err,
-			"failed ro get themes_user",
+			"failed to get themes_user",
 		)
 
 		return
 	}
 
-	response := themesUserDTOsFromDomains(themesUserDomain)
+	rows, err := h.courseResponses(ctx, themesUserDomain)
+	if err != nil {
+		responseHandler.PublicErrorResponse(err, "could not load course progress")
+		return
+	}
+
+	response := GetThemesUserResponse(rows)
 
 	responseHandler.JSONResponse(response, http.StatusOK)
 }

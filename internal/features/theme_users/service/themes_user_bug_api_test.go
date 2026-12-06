@@ -2,8 +2,6 @@ package themes_user_service
 
 import (
 	"testing"
-
-	"github.com/LayMan011/Golang-My-Study/internal/core/domain"
 )
 
 func TestBug14_A(t *testing.T) {
@@ -190,68 +188,5 @@ func TestBug14_C_DEL(t *testing.T) {
 
 	if len(themes_user_1) == len(themes_user_2) {
 		t.Fatalf("GetThemesUser with query params writes to the cache, just like for all themes_user")
-	}
-}
-
-func TestBug14_C_PATCH(t *testing.T) {
-	ctx, service, inputThemeUser := Begin(nil)
-
-	postgresStub := service.themeUserRepositoryPostgres.(*postgresRepoStub)
-
-	created, err := service.CreateThemeUser(ctx, inputThemeUser)
-	if err != nil {
-		t.Fatalf("CreateThemeUser() returned unexpected error: %v", err)
-	}
-
-	_, err = service.GetThemesUser(ctx, nil, nil, nil, nil)
-	if err != nil {
-		t.Fatalf("GetThemesUser() returned unexpected error: %v", err)
-	}
-
-	if postgresStub.getThemesUserCalls != 1 {
-		t.Fatalf("expected 1 Postgres list read, got %d", postgresStub.getThemesUserCalls)
-	}
-
-	themes_user_1, err := service.GetThemesUser(ctx, nil, nil, nil, nil)
-	if err != nil {
-		t.Fatalf("GetThemesUser() returned unexpected error: %v", err)
-	}
-
-	if postgresStub.getThemesUserCalls != 1 {
-		t.Fatalf("expected 1 Postgres list read, got %d", postgresStub.getThemesUserCalls)
-	}
-
-	theme_user_1_completed := themes_user_1[len(themes_user_1)-1].Completed
-
-	completed := true
-	_, err = service.PatchThemeUser(ctx, created.ID, domain.ThemeUserPatch{
-		Completed: domain.Nullable[bool]{
-			Set:   true,
-			Value: &completed,
-		},
-	})
-
-	themes_user_2, err := service.GetThemesUser(ctx, nil, nil, nil, nil)
-	if err != nil {
-		t.Fatalf("GetThemesUser() returned unexpected error: %v", err)
-	}
-
-	if postgresStub.getThemesUserCalls != 2 {
-		t.Fatalf("expected 2 Postgres list read, got %d", postgresStub.getThemesUserCalls)
-	}
-
-	_, err = service.GetThemesUser(ctx, nil, nil, nil, nil)
-	if err != nil {
-		t.Fatalf("GetThemesUser() returned unexpected error: %v", err)
-	}
-
-	if postgresStub.getThemesUserCalls != 2 {
-		t.Fatalf("expected 2 Postgres list read, got %d", postgresStub.getThemesUserCalls)
-	}
-
-	theme_user_2_completed := themes_user_2[len(themes_user_2)-1].Completed
-
-	if theme_user_1_completed == theme_user_2_completed {
-		t.Fatalf("PatchThemeUser with query params writes to the cache, just like for all themes_user")
 	}
 }

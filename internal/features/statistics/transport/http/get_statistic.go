@@ -12,13 +12,17 @@ import (
 )
 
 type GetstatisticsResponse struct {
+	ProgressStatus              string   `json:"progress_status" enums:"available,unavailable"`
 	ThemesCreated               int      `json:"themes_created" example:"1"`
-	ThemesCompleted             int      `json:"themes_completed" example:"1"`
-	ThemesCompletedRate         *float64 `json:"themes_completed_rate" example:"100"`
-	ThemesAverageCompletionTime *string  `json:"themes_average_completion_time" example:"1m37.110886s"`
+	ThemesCompleted             *int     `json:"themes_completed" example:"1" extensions:"x-nullable"`
+	ThemesCompletedRate         *float64 `json:"themes_completed_rate" example:"100" extensions:"x-nullable"`
+	ThemesAverageCompletionTime *string  `json:"themes_average_completion_time" example:"1m37.110886s" extensions:"x-nullable"`
 }
 
 func toDTOFromDomain(statistics domain.Statistics) GetstatisticsResponse {
+	if !statistics.ProgressAvailable {
+		return GetstatisticsResponse{ThemesCreated: statistics.ThemesCreated, ProgressStatus: "unavailable"}
+	}
 	var avgTime *string
 	if statistics.ThemesAverageCompletionTime != nil {
 		duration := statistics.ThemesAverageCompletionTime.String()
@@ -26,8 +30,9 @@ func toDTOFromDomain(statistics domain.Statistics) GetstatisticsResponse {
 	}
 
 	return GetstatisticsResponse{
+		ProgressStatus:              "available",
 		ThemesCreated:               statistics.ThemesCreated,
-		ThemesCompleted:             statistics.ThemesCompleted,
+		ThemesCompleted:             &statistics.ThemesCompleted,
 		ThemesCompletedRate:         statistics.ThemesCompletedRate,
 		ThemesAverageCompletionTime: avgTime,
 	}
@@ -35,7 +40,7 @@ func toDTOFromDomain(statistics domain.Statistics) GetstatisticsResponse {
 
 // GetStatistics 	godoc
 // @Summary 		Получить статистику
-// @Description 	Возвращает статистику по созданным учеником сессиям в курсе, пройденным курсам, доле выполненных сессий и среднему времени прохождения курса.
+// @Description 	Возвращает статистику по записям на курсы. Завершение курса и дата завершения берутся из Lessons. Период фильтрует дату записи: from включительно, to исключительно. При временной недоступности Lessons возвращает themes_created и progress_status=unavailable. Поля завершения равны null.
 // @Tags 			statistics
 // @Produce 		json
 // @Param 			user_id query int false "ID ученика"
@@ -44,6 +49,7 @@ func toDTOFromDomain(statistics domain.Statistics) GetstatisticsResponse {
 // @Success 		200 {object} GetstatisticsResponse "Статистика успешно получена"
 // @Failure 		400 {object} core_http_response.ErrorResponse "Bad request"
 // @Failure 		500 {object} core_http_response.ErrorResponse "Internal server error"
+// @Failure 		409 {object} core_http_response.ErrorResponse
 // @Router 			/statistics [get]
 func (h *StatisticsHTTPHandler) GetStatistics(rw http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()

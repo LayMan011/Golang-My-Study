@@ -58,7 +58,7 @@ func (h *ThemeUserHTTPHandler) CreateThemeUser(rw http.ResponseWriter, r *http.R
 		return
 	}
 
-	response := CreateThemeUserResponse(themeUserDTOFromDomain(themeDomain))
+	response := CreateThemeUserResponse(themeUserDTOFromDomain(themeDomain, true))
 
 	responseHandler.JSONResponse(response, http.StatusCreated)
 }

@@ -28,12 +28,6 @@ type ThemeUserRepositoryRedis interface {
 		key string,
 	) error
 
-	PatchThemeUser(
-		ctx context.Context,
-		id int,
-		patch domain.ThemeUserPatch,
-	) error
-
 	SaveThemesUser(
 		ctx context.Context,
 		key string,
@@ -78,12 +72,6 @@ type ThemeUserRepositoryPostgres interface {
 		userID int,
 		themeUserID int,
 	) error
-
-	PatchThemeUser(
-		ctx context.Context,
-		id int,
-		themeUser domain.ThemeUser,
-	) (domain.ThemeUser, error)
 }
 
 func NewThemeUserService(

@@ -125,26 +125,6 @@ func (r *postgresRepoStub) DeleteThemeUser(
 	return core_errors.ErrNotFound
 }
 
-func (r *postgresRepoStub) PatchThemeUser(
-	ctx context.Context,
-	id int,
-	patch domain.ThemeUser,
-) (domain.ThemeUser, error) {
-	if r.err != nil {
-		return domain.ThemeUser{}, r.err
-	}
-
-	for i, themeUser := range r.themes_user {
-		if themeUser.ID == id {
-			patch.ID = id
-			r.themes_user[i] = patch
-			return patch, nil
-		}
-	}
-
-	return domain.ThemeUser{}, core_errors.ErrNotFound
-}
-
 func (r *postgresRepoStub) CreateThemeUser(
 	ctx context.Context,
 	themeUser domain.ThemeUser,
@@ -257,37 +237,6 @@ func (r *redisRepoStub) GetThemesUser(
 	copy(result, themesUser)
 
 	return result, nil
-}
-
-func (r *redisRepoStub) PatchThemeUser(
-	ctx context.Context,
-	id int,
-	patch domain.ThemeUserPatch,
-) error {
-	if r.err != nil {
-		return r.err
-	}
-
-	found := false
-
-	for key, themeUser := range r.themeUserCache {
-		if themeUser.ID != id {
-			continue
-		}
-
-		if patch.Completed.Set && patch.Completed.Value != nil {
-			themeUser.Completed = *patch.Completed.Value
-		}
-
-		r.themeUserCache[key] = themeUser
-		found = true
-	}
-
-	if !found {
-		return core_errors.ErrNotFound
-	}
-
-	return nil
 }
 
 func (r *redisRepoStub) GetThemesUserListVersion(

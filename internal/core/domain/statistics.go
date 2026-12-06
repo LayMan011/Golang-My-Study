@@ -3,6 +3,7 @@ package domain
 import "time"
 
 type Statistics struct {
+	ProgressAvailable           bool
 	ThemesCreated               int
 	ThemesCompleted             int
 	ThemesCompletedRate         *float64
@@ -16,6 +17,7 @@ func NewStatistics(
 	themeAverageCompletionTime *time.Duration,
 ) Statistics {
 	return Statistics{
+		ProgressAvailable:           true,
 		ThemesCreated:               themesCreated,
 		ThemesCompleted:             themesCompleted,
 		ThemesCompletedRate:         themesCompletedRate,
