@@ -306,42 +306,17 @@ definitions:
       addition_at:
         example: "2026-02-26T10:30:00Z"
         type: string
-      completed:
-        example: false
-        type: boolean
-        x-nullable: true
-      completed_at:
-        example: "null"
-        type: string
-        x-nullable: true
-      completed_lessons:
-        example: 25
-        type: integer
-        x-nullable: true
       id:
         example: 1
         type: integer
-      percentages:
-        example: 0
-        type: integer
-        x-nullable: true
-      progress_status:
-        enum:
-        - available
-        - unavailable
-        type: string
       theme_id:
         example: 3
         type: integer
-      total_lessons:
-        example: 50
-        type: integer
-        x-nullable: true
       user_id:
         example: 4
         type: integer
       version:
-        example: 2
+        example: 1
         type: integer
     type: object
   internal_features_theme_users_transport_http.GetThemeUserResponse:
@@ -821,9 +796,10 @@ paths:
       description: 'Возвращает статистику по записям на курсы. Завершение курса и
         дата завершения берутся из Lessons. Период фильтрует дату записи: from включительно,
         to исключительно. При временной недоступности Lessons возвращает themes_created
-        и progress_status=unavailable. Поля завершения равны null.'
+        и progress_status=unavailable. Поля завершения равны null. При передаче user_id
+        нужен Bearer-токен этого пользователя. Без user_id возвращает общую статистику.'
       parameters:
-      - description: ID ученика
+      - description: ID пользователя из Bearer-токена
         in: query
         name: user_id
         type: integer
@@ -844,6 +820,14 @@ paths:
             $ref: '#/definitions/internal_features_statistics_transport_http.GetstatisticsResponse'
         "400":
           description: Bad request
+          schema:
+            $ref: '#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse'
+        "403":
+          description: Forbidden
           schema:
             $ref: '#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse'
         "409":
@@ -1716,11 +1700,11 @@ paths:
       - themes
   /themes_user:
     get:
-      description: Возвращает список записей на курсы с актуальными итогами Lessons
-        и опциональной пагинацией. При временной недоступности Lessons возвращает
-        сведения о записи, progress_status=unavailable и null в полях прогресса.
+      description: Возвращает список записей текущего пользователя на курсы с актуальными
+        итогами Lessons и опциональной пагинацией. При временной недоступности Lessons
+        возвращает сведения о записи, progress_status=unavailable и null в полях прогресса.
       parameters:
-      - description: Фильтрация задач по ID автора
+      - description: ID текущего пользователя из токена
         in: query
         name: user_id
         type: integer
@@ -1749,6 +1733,14 @@ paths:
           description: Bad request
           schema:
             $ref: '#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse'
         "409":
           description: Conflict
           schema:
@@ -1757,13 +1749,16 @@ paths:
           description: Internal server error
           schema:
             $ref: '#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Список тем пользователя
       tags:
       - themes_user
     post:
       consumes:
       - application/json
-      description: Создать новую тему для пользователя в системе
+      description: Создаёт запись пользователя на курс и возвращает сведения о записи.
+        Актуальный прогресс доступен владельцу через GET /themes_user/{id}.
       parameters:
       - description: CreateThemeUser тело запроса
         in: body
@@ -1829,9 +1824,9 @@ paths:
       tags:
       - themes_user
     get:
-      description: Возвращает запись на курс по её ID с актуальными итогами Lessons.
-        При временной недоступности Lessons возвращает сведения о записи, progress_status=unavailable
-        и null в полях прогресса.
+      description: Возвращает запись текущего пользователя на курс по её ID с актуальными
+        итогами Lessons. При временной недоступности Lessons возвращает сведения о
+        записи, progress_status=unavailable и null в полях прогресса.
       parameters:
       - description: ID получаемой темы пользователя
         in: path
@@ -1849,6 +1844,14 @@ paths:
           description: Bad request
           schema:
             $ref: '#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse'
         "404":
           description: ThemeUser not found
           schema:
@@ -1861,6 +1864,8 @@ paths:
           description: Internal server error
           schema:
             $ref: '#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Получение темы пользователя
       tags:
       - themes_user
@@ -1881,6 +1886,10 @@ paths:
             type: array
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse'
+        "403":
+          description: Forbidden
           schema:
             $ref: '#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse'
         "409":

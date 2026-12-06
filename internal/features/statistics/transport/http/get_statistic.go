@@ -6,10 +6,14 @@ import (
 	"time"
 
 	"github.com/LayMan011/Golang-My-Study/internal/core/domain"
+	coreerrors "github.com/LayMan011/Golang-My-Study/internal/core/errors"
 	core_logger "github.com/LayMan011/Golang-My-Study/internal/core/logger"
+	middleware "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/middleware"
 	core_http_request "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/request"
 	core_http_response "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/response"
 )
+
+const userIDQueryParam = "user_id"
 
 type GetstatisticsResponse struct {
 	ProgressStatus              string   `json:"progress_status" enums:"available,unavailable"`
@@ -40,14 +44,16 @@ func toDTOFromDomain(statistics domain.Statistics) GetstatisticsResponse {
 
 // GetStatistics 	godoc
 // @Summary 		Получить статистику
-// @Description 	Возвращает статистику по записям на курсы. Завершение курса и дата завершения берутся из Lessons. Период фильтрует дату записи: from включительно, to исключительно. При временной недоступности Lessons возвращает themes_created и progress_status=unavailable. Поля завершения равны null.
+// @Description 	Возвращает статистику по записям на курсы. Завершение курса и дата завершения берутся из Lessons. Период фильтрует дату записи: from включительно, to исключительно. При временной недоступности Lessons возвращает themes_created и progress_status=unavailable. Поля завершения равны null. При передаче user_id нужен Bearer-токен этого пользователя. Без user_id возвращает общую статистику.
 // @Tags 			statistics
 // @Produce 		json
-// @Param 			user_id query int false "ID ученика"
+// @Param 			user_id query int false "ID пользователя из Bearer-токена"
 // @Param 			from query string false "Начальная дата периода в формате YYYY-MM-DD"
 // @Param 			to query string false "Конечная дата периода в формате YYYY-MM-DD"
 // @Success 		200 {object} GetstatisticsResponse "Статистика успешно получена"
 // @Failure 		400 {object} core_http_response.ErrorResponse "Bad request"
+// @Failure 		401 {object} core_http_response.ErrorResponse
+// @Failure 		403 {object} core_http_response.ErrorResponse
 // @Failure 		500 {object} core_http_response.ErrorResponse "Internal server error"
 // @Failure 		409 {object} core_http_response.ErrorResponse
 // @Router 			/statistics [get]
@@ -64,6 +70,20 @@ func (h *StatisticsHTTPHandler) GetStatistics(rw http.ResponseWriter, r *http.Re
 		)
 
 		return
+	}
+
+	if userID != nil {
+		actorID, ok := middleware.UserIDFromContext(ctx)
+		if !ok {
+			responseHandler.PublicErrorResponse(coreerrors.ErrUnauthenticated, "authentication required")
+			return
+		}
+
+		if *userID != actorID {
+			responseHandler.PublicErrorResponse(coreerrors.ErrPermissionDenied, "statistics belong to another user")
+			return
+		}
+		userID = &actorID
 	}
 
 	statistics, err := h.statisticsService.GetStatistics(ctx, userID, from, to)
@@ -83,12 +103,16 @@ func (h *StatisticsHTTPHandler) GetStatistics(rw http.ResponseWriter, r *http.Re
 
 func getUserIDFromToQueryParams(r *http.Request) (*int, *time.Time, *time.Time, error) {
 	const (
-		userIDQueryParamKey = "user_id"
-		fromQueryParamKey   = "from"
-		toQueryParamKey     = "to"
+		fromQueryParamKey = "from"
+		toQueryParamKey   = "to"
 	)
 
-	usesrID, err := core_http_request.GetIntQueryParam(r, userIDQueryParamKey)
+	userIDValues := r.URL.Query()[userIDQueryParam]
+	if len(userIDValues) > 1 || (len(userIDValues) == 1 && userIDValues[0] == "") {
+		return nil, nil, nil, fmt.Errorf("user_id must be a single non-empty value: %w", coreerrors.ErrInvalidArgument)
+	}
+	
+	userID, err := core_http_request.GetIntQueryParam(r, userIDQueryParam)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("get 'user_id' query param: %w", err)
 	}
@@ -103,5 +127,5 @@ func getUserIDFromToQueryParams(r *http.Request) (*int, *time.Time, *time.Time, 
 		return nil, nil, nil, fmt.Errorf("get 'to' query param: %w", err)
 	}
 
-	return usesrID, from, to, nil
+	return userID, from, to, nil
 }

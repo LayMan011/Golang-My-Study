@@ -10,16 +10,17 @@ import (
 	"github.com/LayMan011/Golang-My-Study/internal/core/domain"
 	coreerrors "github.com/LayMan011/Golang-My-Study/internal/core/errors"
 	core_logger "github.com/LayMan011/Golang-My-Study/internal/core/logger"
+	middleware "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/middleware"
 	"go.uber.org/zap"
 )
 
 func TestGetThemesUser_LimitOffset(t *testing.T) {
 	service := &getThemesUserServiceStub{
 		themes: []domain.ThemeUser{
-			{ID: 1, ThemeID: 7, TotalLessons: 99, CompletedLessons: 99, Percentages: 100, Completed: true},
-			{ID: 2, ThemeID: 7, TotalLessons: 99, CompletedLessons: 99, Percentages: 100, Completed: true},
-			{ID: 3, ThemeID: 7, TotalLessons: 99, CompletedLessons: 99, Percentages: 100, Completed: true},
-			{ID: 4, ThemeID: 7, TotalLessons: 99, CompletedLessons: 99, Percentages: 100, Completed: true},
+			{ID: 1, ThemeID: 7, UserID: 11, TotalLessons: 99, CompletedLessons: 99, Percentages: 100, Completed: true},
+			{ID: 2, ThemeID: 7, UserID: 11, TotalLessons: 99, CompletedLessons: 99, Percentages: 100, Completed: true},
+			{ID: 3, ThemeID: 7, UserID: 11, TotalLessons: 99, CompletedLessons: 99, Percentages: 100, Completed: true},
+			{ID: 4, ThemeID: 7, UserID: 11, TotalLessons: 99, CompletedLessons: 99, Percentages: 100, Completed: true},
 		},
 	}
 
@@ -47,12 +48,19 @@ func TestGetThemesUser_LimitOffset(t *testing.T) {
 		"/api/v1/themes_user?limit=2&offset=1",
 		nil,
 	).WithContext(ctx)
+	sessions, tokens := testAuthSessions(t, 11)
+	req.Header.Set("Authorization", "Bearer "+tokens[11])
+	serve := middleware.AuthMiddleware(sessions)(http.HandlerFunc(handler.GetThemesUser))
 	rec := httptest.NewRecorder()
 
-	handler.GetThemesUser(rec, req)
+	serve.ServeHTTP(rec, req)
 
 	if rec.Code != 200 {
 		t.Fatalf("expected HTTP status 200, got %d; body: %s", rec.Code, rec.Body.String())
+	}
+
+	if service.gotUserID == nil || *service.gotUserID != 11 {
+		t.Fatalf("expected list to be scoped to token user, got %v", service.gotUserID)
 	}
 
 	if service.gotLimit == nil || *service.gotLimit != 2 {
@@ -90,7 +98,7 @@ func TestGetThemesUser_LimitOffset(t *testing.T) {
 		return nil, coreerrors.ErrLessonsUnavailable
 	})
 	rec = httptest.NewRecorder()
-	handler.GetThemesUser(rec, req)
+	serve.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 with enrollment metadata; got %d: %s", rec.Code, rec.Body.String())
 	}

@@ -2,6 +2,7 @@ package themes_user_transport_http
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/LayMan011/Golang-My-Study/internal/core/domain"
 	core_logger "github.com/LayMan011/Golang-My-Study/internal/core/logger"
@@ -14,11 +15,17 @@ type CreateThemeUserRequest struct {
 	UserID  int `json:"user_id" validate:"required" example:"1"`
 }
 
-type CreateThemeUserResponse ThemeUserDTOResponse
+type CreateThemeUserResponse struct {
+	ID         int       `json:"id" example:"1"`
+	Version    int       `json:"version" example:"1"`
+	AdditionAt time.Time `json:"addition_at" example:"2026-02-26T10:30:00Z"`
+	ThemeID    int       `json:"theme_id" example:"3"`
+	UserID     int       `json:"user_id" example:"4"`
+}
 
 // CreateThemeUser 	godoc
 // @Summary 		Создать тему для пользователя
-// @Description 	Создать новую тему для пользователя в системе
+// @Description 	Создаёт запись пользователя на курс и возвращает сведения о записи. Актуальный прогресс доступен владельцу через GET /themes_user/{id}.
 // @Tags 			themes_user
 // @Accept 			json
 // @Produce 		json
@@ -58,7 +65,13 @@ func (h *ThemeUserHTTPHandler) CreateThemeUser(rw http.ResponseWriter, r *http.R
 		return
 	}
 
-	response := CreateThemeUserResponse(themeUserDTOFromDomain(themeDomain, true))
+	response := CreateThemeUserResponse{
+		ID:         themeDomain.ID,
+		Version:    themeDomain.Version,
+		AdditionAt: themeDomain.AdditionAt,
+		ThemeID:    themeDomain.ThemeID,
+		UserID:     themeDomain.UserID,
+	}
 
 	responseHandler.JSONResponse(response, http.StatusCreated)
 }

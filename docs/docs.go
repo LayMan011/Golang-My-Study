@@ -17,7 +17,7 @@ const docTemplate = `{
     "paths": {
         "/statistics": {
             "get": {
-                "description": "Возвращает статистику по записям на курсы. Завершение курса и дата завершения берутся из Lessons. Период фильтрует дату записи: from включительно, to исключительно. При временной недоступности Lessons возвращает themes_created и progress_status=unavailable. Поля завершения равны null.",
+                "description": "Возвращает статистику по записям на курсы. Завершение курса и дата завершения берутся из Lessons. Период фильтрует дату записи: from включительно, to исключительно. При временной недоступности Lessons возвращает themes_created и progress_status=unavailable. Поля завершения равны null. При передаче user_id нужен Bearer-токен этого пользователя. Без user_id возвращает общую статистику.",
                 "produces": [
                     "application/json"
                 ],
@@ -28,7 +28,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "ID ученика",
+                        "description": "ID пользователя из Bearer-токена",
                         "name": "user_id",
                         "in": "query"
                     },
@@ -54,6 +54,18 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
                         }
@@ -1386,7 +1398,12 @@ const docTemplate = `{
         },
         "/themes_user": {
             "get": {
-                "description": "Возвращает список записей на курсы с актуальными итогами Lessons и опциональной пагинацией. При временной недоступности Lessons возвращает сведения о записи, progress_status=unavailable и null в полях прогресса.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Возвращает список записей текущего пользователя на курсы с актуальными итогами Lessons и опциональной пагинацией. При временной недоступности Lessons возвращает сведения о записи, progress_status=unavailable и null в полях прогресса.",
                 "produces": [
                     "application/json"
                 ],
@@ -1397,7 +1414,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "Фильтрация задач по ID автора",
+                        "description": "ID текущего пользователя из токена",
                         "name": "user_id",
                         "in": "query"
                     },
@@ -1436,6 +1453,18 @@ const docTemplate = `{
                             "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
                     "409": {
                         "description": "Conflict",
                         "schema": {
@@ -1451,7 +1480,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Создать новую тему для пользователя в системе",
+                "description": "Создаёт запись пользователя на курс и возвращает сведения о записи. Актуальный прогресс доступен владельцу через GET /themes_user/{id}.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1532,6 +1561,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
                     "409": {
                         "description": "Conflict",
                         "schema": {
@@ -1549,7 +1584,12 @@ const docTemplate = `{
         },
         "/themes_user/{id}": {
             "get": {
-                "description": "Возвращает запись на курс по её ID с актуальными итогами Lessons. При временной недоступности Lessons возвращает сведения о записи, progress_status=unavailable и null в полях прогресса.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Возвращает запись текущего пользователя на курс по её ID с актуальными итогами Lessons. При временной недоступности Lessons возвращает сведения о записи, progress_status=unavailable и null в полях прогресса.",
                 "produces": [
                     "application/json"
                 ],
@@ -1575,6 +1615,18 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
                         }
@@ -2358,45 +2410,13 @@ const docTemplate = `{
                     "type": "string",
                     "example": "2026-02-26T10:30:00Z"
                 },
-                "completed": {
-                    "type": "boolean",
-                    "x-nullable": true,
-                    "example": false
-                },
-                "completed_at": {
-                    "type": "string",
-                    "x-nullable": true,
-                    "example": "null"
-                },
-                "completed_lessons": {
-                    "type": "integer",
-                    "x-nullable": true,
-                    "example": 25
-                },
                 "id": {
                     "type": "integer",
                     "example": 1
                 },
-                "percentages": {
-                    "type": "integer",
-                    "x-nullable": true,
-                    "example": 0
-                },
-                "progress_status": {
-                    "type": "string",
-                    "enum": [
-                        "available",
-                        "unavailable"
-                    ]
-                },
                 "theme_id": {
                     "type": "integer",
                     "example": 3
-                },
-                "total_lessons": {
-                    "type": "integer",
-                    "x-nullable": true,
-                    "example": 50
                 },
                 "user_id": {
                     "type": "integer",
@@ -2404,7 +2424,7 @@ const docTemplate = `{
                 },
                 "version": {
                     "type": "integer",
-                    "example": 2
+                    "example": 1
                 }
             }
         },

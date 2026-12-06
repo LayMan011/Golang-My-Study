@@ -6,11 +6,13 @@ import (
 	"time"
 
 	"github.com/LayMan011/Golang-My-Study/internal/core/domain"
+	middleware "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/middleware"
 	core_http_server "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/server"
 )
 
 type StatisticsHTTPHandler struct {
 	statisticsService StatisticsService
+	auth              middleware.Middleware
 }
 
 type StatisticsService interface {
@@ -24,18 +26,27 @@ type StatisticsService interface {
 
 func NewStatisticsHTTPHandler(
 	statisticsService StatisticsService,
+	auth middleware.Middleware,
 ) *StatisticsHTTPHandler {
 	return &StatisticsHTTPHandler{
 		statisticsService: statisticsService,
+		auth:              auth,
 	}
 }
 
 func (h *StatisticsHTTPHandler) Routes() []core_http_server.Route {
+	personal := h.auth(http.HandlerFunc(h.GetStatistics))
 	return []core_http_server.Route{
 		{
-			Method:  http.MethodGet,
-			Path:    "/statistics",
-			Handler: h.GetStatistics,
+			Method: http.MethodGet,
+			Path:   "/statistics",
+			Handler: func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Has(userIDQueryParam) {
+					personal.ServeHTTP(w, r)
+					return
+				}
+				h.GetStatistics(w, r)
+			},
 		},
 	}
 }

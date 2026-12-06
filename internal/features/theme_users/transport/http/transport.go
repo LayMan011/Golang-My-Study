@@ -62,9 +62,10 @@ func (h *ThemeUserHTTPHandler) Routes() []core_http_server.Route {
 			Handler: h.CreateThemeUser,
 		},
 		{
-			Method:  http.MethodGet,
-			Path:    "/themes_user",
-			Handler: h.GetThemesUser,
+			Method:     http.MethodGet,
+			Path:       "/themes_user",
+			Handler:    h.GetThemesUser,
+			Middleware: []core_http_middleware.Middleware{h.auth},
 		},
 		{
 			Method:     http.MethodDelete,
@@ -73,9 +74,10 @@ func (h *ThemeUserHTTPHandler) Routes() []core_http_server.Route {
 			Middleware: []core_http_middleware.Middleware{h.auth},
 		},
 		{
-			Method:  http.MethodGet,
-			Path:    "/themes_user/{id}",
-			Handler: h.GetThemeUser,
+			Method:     http.MethodGet,
+			Path:       "/themes_user/{id}",
+			Handler:    h.GetThemeUser,
+			Middleware: []core_http_middleware.Middleware{h.auth},
 		},
 		{
 			Method:     http.MethodGet,

@@ -5,7 +5,9 @@ import (
 	"time"
 
 	"github.com/LayMan011/Golang-My-Study/internal/core/domain"
+	coreerrors "github.com/LayMan011/Golang-My-Study/internal/core/errors"
 	logger "github.com/LayMan011/Golang-My-Study/internal/core/logger"
+	middleware "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/middleware"
 	"github.com/LayMan011/Golang-My-Study/internal/integrations/lessons/summary"
 	"go.uber.org/zap"
 )
@@ -45,6 +47,16 @@ func themeUserDTOFromDomain(theme domain.ThemeUser, available bool) ThemeUserDTO
 }
 
 func (h *ThemeUserHTTPHandler) courseResponses(ctx context.Context, rows []domain.ThemeUser) ([]ThemeUserDTOResponse, error) {
+	userID, ok := middleware.UserIDFromContext(ctx)
+	if !ok {
+		return nil, coreerrors.ErrUnauthenticated
+	}
+	for _, row := range rows {
+		if row.UserID != userID {
+			return nil, coreerrors.ErrPermissionDenied
+		}
+	}
+
 	enriched, err := summary.Enrich(ctx, h.lessons, rows)
 	if err == nil {
 		return themesUserDTOsFromDomains(enriched, true), nil
@@ -53,7 +65,7 @@ func (h *ThemeUserHTTPHandler) courseResponses(ctx context.Context, rows []domai
 	if ctx.Err() != nil || !summary.IsUnavailable(err) {
 		return nil, err
 	}
-	
+
 	logger.FromContext(ctx).Warn("course progress temporarily unavailable", zap.Error(err))
 	return themesUserDTOsFromDomains(rows, false), nil
 }
