@@ -5,12 +5,19 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
+	"time"
 
 	"github.com/LayMan011/Golang-My-Study/internal/core/domain"
 	coreerrors "github.com/LayMan011/Golang-My-Study/internal/core/errors"
 	core_logger "github.com/LayMan011/Golang-My-Study/internal/core/logger"
+	redisclient "github.com/LayMan011/Golang-My-Study/internal/core/repository/redis/pool/goredis"
 	middleware "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/middleware"
+	server "github.com/LayMan011/Golang-My-Study/internal/core/transport/http/server"
+	redisrepo "github.com/LayMan011/Golang-My-Study/internal/features/theme_users/repository/redis"
+	themeservice "github.com/LayMan011/Golang-My-Study/internal/features/theme_users/service"
+	"github.com/alicebob/miniredis/v2"
 	"go.uber.org/zap"
 )
 
@@ -114,6 +121,87 @@ func TestGetThemesUser_LimitOffset(t *testing.T) {
 			row.TotalLessons != nil || row.CompletedLessons != nil || row.Percentages != nil {
 			t.Fatalf("expected unknown progress, got %s", rec.Body.String())
 		}
+	}
+}
+
+func TestGetThemesUserRefreshesProgressForCachedEnrollment(t *testing.T) {
+	const userID, courseID, enrollmentID = 11, 7, 101
+	ctx := core_logger.ToContext(t.Context(), &core_logger.Logger{Logger: zap.NewNop()})
+	redis := miniredis.RunT(t)
+	pool := redisclient.CreateRedisClientMust(redisclient.RedisConfig{ADDR: redis.Addr(), Timeout: time.Second})
+	t.Cleanup(func() { _ = pool.Close() })
+
+	completedAt := time.Date(2026, 2, 26, 10, 30, 0, 0, time.UTC)
+	old := domain.ThemeUser{
+		ID: enrollmentID, ThemeID: courseID, UserID: userID, Version: 1,
+		AdditionAt: completedAt.Add(-time.Hour), CompletedAt: &completedAt,
+		TotalLessons: 1, CompletedLessons: 1, Percentages: 100, Completed: true,
+	}
+	postgres := &getThemesUserServiceStub{themes: []domain.ThemeUser{old}}
+	feature := themeservice.NewThemeUserService(postgres, redisrepo.NewThemesUserRepository(pool))
+	ownerID := userID
+	if _, err := feature.GetThemesUser(ctx, &ownerID, nil, nil, nil); err != nil {
+		t.Fatalf("seed enrollment cache: %v", err)
+	}
+	postgres.themes = nil
+
+	progress := domain.ProgressSummary{
+		CourseID: courseID, EnrollmentID: enrollmentID, TotalLessons: 1,
+		CompletedLessons: 1, Percentage: 100, Completed: true, CompletedAt: &completedAt,
+	}
+	calls := 0
+	lessons := progressSummaryStub(func(_ context.Context, keys []domain.EnrollmentProgressKey) ([]domain.ProgressSummary, error) {
+		calls++
+		if len(keys) != 1 || keys[0] != (domain.EnrollmentProgressKey{CourseID: courseID, EnrollmentID: enrollmentID}) {
+			t.Fatalf("unexpected summary keys: %v", keys)
+		}
+		return []domain.ProgressSummary{progress}, nil
+	})
+	sessions, tokens := testAuthSessions(t, userID)
+	handler := NewThemeUserHTTPHandler(feature, middleware.AuthMiddleware(sessions), lessons)
+	router := server.NewAPIVersionRouter(server.ApiVersion1)
+	router.RegisterRouters(handler.Routes()...)
+
+	readProgress := func(total, percentage int, completed bool, wantCompletedAt *time.Time) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/themes_user", nil).WithContext(ctx)
+		req.Header.Set("Authorization", "Bearer "+tokens[userID])
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+
+		var rows GetThemesUserResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &rows); err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 1 || rows[0].ID != enrollmentID {
+			t.Fatalf("expected the cached enrollment, got %s", rec.Body.String())
+		}
+		row := rows[0]
+		if row.ProgressStatus != "available" || row.TotalLessons == nil || *row.TotalLessons != total ||
+			row.CompletedLessons == nil || *row.CompletedLessons != 1 ||
+			row.Percentages == nil || *row.Percentages != percentage ||
+			row.Completed == nil || *row.Completed != completed || !reflect.DeepEqual(row.CompletedAt, wantCompletedAt) {
+			t.Fatalf("expected 1 of %d lessons, %d%%, completed=%t, got %s", total, percentage, completed, rec.Body.String())
+		}
+	}
+
+	readProgress(1, 100, true, &completedAt)
+
+	progress.TotalLessons = 2
+	progress.Percentage = 50
+	progress.Completed = false
+	progress.CompletedAt = nil
+	readProgress(2, 50, false, nil)
+
+	if calls != 2 {
+		t.Fatalf("expected a Lessons call on each request, got %d", calls)
+	}
+	cached, err := feature.GetThemesUser(ctx, &ownerID, nil, nil, nil)
+	if err != nil || !reflect.DeepEqual(cached, []domain.ThemeUser{old}) {
+		t.Fatalf("expected unchanged cached enrollment, got %+v, error: %v", cached, err)
 	}
 }
 
