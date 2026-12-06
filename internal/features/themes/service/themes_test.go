@@ -180,7 +180,7 @@ func TestThemeService_DeleteTheme(t *testing.T) {
 				t.Fatalf("CreateTheme() returned unexpected error: %v", err)
 			}
 
-			if err := service.DeleteTheme(ctx, created.ID); err != nil {
+			if err := service.DeleteTheme(ctx, created.AuthorUserID, created.ID); err != nil {
 				t.Fatalf("DeleteTheme() returned unexpected error: %v", err)
 			}
 		})

@@ -149,7 +149,7 @@ func TestBug14_C_DEL(t *testing.T) {
 		t.Fatalf("expected 1 Postgres list read, got %d", postgresStub.getUsersCalls)
 	}
 
-	err = service.DeleteUser(ctx, created.ID)
+	err = service.DeleteUser(ctx, created.ID, created.ID)
 	if err != nil {
 		t.Fatalf("DeleteUser() returned unexpected error: %v", err)
 	}

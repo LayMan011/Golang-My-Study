@@ -161,7 +161,7 @@ func TestBug14_C_DEL(t *testing.T) {
 		t.Fatalf("expected 1 Postgres list read, got %d", postgresStub.getThemesUserCalls)
 	}
 
-	err = service.DeleteThemeUser(ctx, created.ID)
+	err = service.DeleteThemeUser(ctx, created.UserID, created.ID)
 	if err != nil {
 		t.Fatalf("DeleteThemeUser() returned unexpected error: %v", err)
 	}

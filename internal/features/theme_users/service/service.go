@@ -75,6 +75,7 @@ type ThemeUserRepositoryPostgres interface {
 
 	DeleteThemeUser(
 		ctx context.Context,
+		userID int,
 		themeUserID int,
 	) error
 

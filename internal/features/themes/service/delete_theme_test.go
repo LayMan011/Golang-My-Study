@@ -48,7 +48,7 @@ func TestThemeService_DeleteTheme_GetIDsErrorDoesNotDeleteTheme(t *testing.T) {
 		themeRepositoryRedis:    themeRedis,
 	}
 
-	err = service.DeleteTheme(ctx, themeID)
+	err = service.DeleteTheme(ctx, themeID, themeID)
 
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("DeleteTheme() error = %v, want wrapped error %v", err, wantErr)

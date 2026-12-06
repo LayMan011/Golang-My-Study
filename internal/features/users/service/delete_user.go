@@ -4,14 +4,23 @@ import (
 	"context"
 	"fmt"
 
+	core_errors "github.com/LayMan011/Golang-My-Study/internal/core/errors"
 	core_logger "github.com/LayMan011/Golang-My-Study/internal/core/logger"
 	"go.uber.org/zap"
 )
 
 func (s *UserService) DeleteUser(
 	ctx context.Context,
+	actorID int,
 	id int,
 ) error {
+	if actorID <= 0 {
+		return core_errors.ErrUnauthenticated
+	}
+	if actorID != id {
+		return core_errors.ErrPermissionDenied
+	}
+
 	log := core_logger.FromContext(ctx)
 
 	theme_user_ids, err := s.themeUserCachePostgres.GetIDsByUserID(ctx, id)

@@ -6,6 +6,8 @@ services:
         container_name: progress
         environment:
          - HTTP_ADDR=:5050
+         - LESSONS_GRPC_ADDR=${LESSONS_GRPC_ADDR:-host.docker.internal:9092}
+         - SECTER_KEY_FOR_JWT=${SECTER_KEY_FOR_JWT}
          - HTTP_SHUTDOWN_TIMEOUT=${HTTP_SHUTDOWN_TIMEOUT}
          - POSTGRES_HOST=project-postgres
          - POSTGRES_USER=${POSTGRES_USER}

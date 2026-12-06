@@ -43,7 +43,7 @@ func TestDeleteUser_RevokesAllSessions(t *testing.T) {
 	usersRepo, themesUserRepositoryPostgres, themesUserRepositoryRedis := Init(ctx, TestDB, redisClient)
 	usersRedisRepo := users_redis_repository.NewUsersRepository(redisClient)
 	userService := users_service.NewUsersService(usersRepo, usersRedisRepo, themesUserRepositoryPostgres, themesUserRepositoryRedis)
-	usersHandler := users_transport_http.NewUsersHTTPHandler(userService)
+	usersHandler := users_transport_http.NewUsersHTTPHandler(userService, core_http_middleware.AuthMiddleware(redisClient))
 
 	login := fmt.Sprintf("token-revocation-%d@example.com", time.Now().UnixNano())
 
@@ -213,7 +213,7 @@ func TestDeleteUser_RevokesAllSessions(t *testing.T) {
 		}
 	}
 
-	if err := userService.DeleteUser(ctx, user.ID); err != nil {
+	if err := userService.DeleteUser(ctx, user.ID, user.ID); err != nil {
 		t.Fatalf("DeleteUser() error: %v", err)
 	}
 
