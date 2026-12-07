@@ -1,6 +1,7 @@
 package statistics_service
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -109,6 +110,73 @@ func TestCalcStatistics(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGetStatisticsRefreshesCompletionAfterLessonAdded(t *testing.T) {
+	const courseID, enrollmentID, userID = 7, 101, 11
+	additionAt := time.Date(2026, 2, 26, 10, 0, 0, 0, time.UTC)
+	storedCompletedAt := additionAt.Add(24 * time.Hour)
+	lessonCompletedAt := additionAt.Add(time.Hour)
+	repository := statisticsRepositoryStub{{
+		ID: enrollmentID, ThemeID: courseID, UserID: userID, AdditionAt: additionAt,
+		Completed: true, CompletedAt: &storedCompletedAt, TotalLessons: 1, CompletedLessons: 1, Percentages: 100,
+	}}
+
+	progress := domain.ProgressSummary{
+		CourseID: courseID, EnrollmentID: enrollmentID, TotalLessons: 1,
+		CompletedLessons: 1, Percentage: 100, Completed: true, CompletedAt: &lessonCompletedAt,
+	}
+	calls := 0
+	lessons := statisticsLessonsStub(func(_ context.Context, keys []domain.EnrollmentProgressKey) ([]domain.ProgressSummary, error) {
+		calls++
+		if len(keys) != 1 || keys[0] != (domain.EnrollmentProgressKey{CourseID: courseID, EnrollmentID: enrollmentID}) {
+			t.Fatalf("unexpected summary keys: %v", keys)
+		}
+		return []domain.ProgressSummary{progress}, nil
+	})
+	service := NewStatisticsService(repository, lessons)
+	ownerID := userID
+
+	before, err := service.GetStatistics(t.Context(), &ownerID, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !before.ProgressAvailable || before.ThemesCreated != 1 || before.ThemesCompleted != 1 ||
+		!equalDurationPtr(before.ThemesAverageCompletionTime, durationPtr(time.Hour)) {
+		t.Fatalf("expected one completed enrollment with one hour from Lessons, got %+v", before)
+	}
+
+	progress.TotalLessons = 2
+	progress.Percentage = 50
+	progress.Completed = false
+	progress.CompletedAt = nil
+
+	after, err := service.GetStatistics(t.Context(), &ownerID, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.ProgressAvailable || after.ThemesCreated != before.ThemesCreated || after.ThemesCompleted != 0 ||
+		!equalFloat64Ptr(after.ThemesCompletedRate, float64Ptr(0)) || after.ThemesAverageCompletionTime != nil {
+		t.Fatalf("expected the same enrollment count, zero completions and no average time, got %+v", after)
+	}
+	if calls != 2 {
+		t.Fatalf("expected fresh Lessons summaries for both requests, got %d calls", calls)
+	}
+	if stored := repository[0]; !stored.Completed || stored.CompletedAt == nil || !stored.CompletedAt.Equal(storedCompletedAt) {
+		t.Fatalf("expected repository enrollment to remain completed, got %+v", stored)
+	}
+}
+
+type statisticsRepositoryStub []domain.ThemeUser
+
+func (r statisticsRepositoryStub) GetThemeUsers(context.Context, *int, *time.Time, *time.Time) ([]domain.ThemeUser, error) {
+	return r, nil
+}
+
+type statisticsLessonsStub func(context.Context, []domain.EnrollmentProgressKey) ([]domain.ProgressSummary, error)
+
+func (stub statisticsLessonsStub) GetProgressSummaries(ctx context.Context, keys []domain.EnrollmentProgressKey) ([]domain.ProgressSummary, error) {
+	return stub(ctx, keys)
 }
 
 func float64Ptr(value float64) *float64 {
