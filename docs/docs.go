@@ -17,7 +17,7 @@ const docTemplate = `{
     "paths": {
         "/statistics": {
             "get": {
-                "description": "Возвращает статистику по созданным учеником сессиям в курсе, пройденным курсам, доле выполненных сессий и среднему времени прохождения курса.",
+                "description": "Возвращает статистику по записям на курсы. Завершение курса и дата завершения берутся из Lessons. Период фильтрует дату записи: from включительно, to исключительно. При временной недоступности Lessons возвращает themes_created и progress_status=unavailable. Поля завершения равны null. При передаче user_id нужен Bearer-токен этого пользователя. Без user_id возвращает общую статистику.",
                 "produces": [
                     "application/json"
                 ],
@@ -28,7 +28,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "ID ученика",
+                        "description": "ID пользователя из Bearer-токена",
                         "name": "user_id",
                         "in": "query"
                     },
@@ -54,6 +54,24 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
                         }
@@ -1288,6 +1306,18 @@ const docTemplate = `{
                             "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "Theme not found",
                         "schema": {
@@ -1368,7 +1398,12 @@ const docTemplate = `{
         },
         "/themes_user": {
             "get": {
-                "description": "Получение списка тем пользователя с опциональной пагинацией",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Возвращает список записей текущего пользователя на курсы с актуальными итогами Lessons и опциональной пагинацией. При временной недоступности Lessons возвращает сведения о записи, progress_status=unavailable и null в полях прогресса.",
                 "produces": [
                     "application/json"
                 ],
@@ -1379,7 +1414,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "Фильтрация задач по ID автора",
+                        "description": "ID текущего пользователя из токена",
                         "name": "user_id",
                         "in": "query"
                     },
@@ -1408,12 +1443,30 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_domain.ThemeUser"
+                                "$ref": "#/definitions/internal_features_theme_users_transport_http.ThemeUserDTOResponse"
                             }
                         }
                     },
                     "400": {
                         "description": "Bad request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
                         }
@@ -1427,7 +1480,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Создать новую тему для пользователя в системе",
+                "description": "Создаёт запись пользователя на курс и возвращает сведения о записи. Актуальный прогресс доступен владельцу через GET /themes_user/{id}.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1477,9 +1530,66 @@ const docTemplate = `{
                 }
             }
         },
+        "/themes_user/me": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Возвращает записи пользователя из токена с актуальными итогами Lessons. Если записей нет, возвращает пустой массив. При временной недоступности Lessons возвращает сведения о записи, progress_status=unavailable и null в полях прогресса.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "themes_user"
+                ],
+                "summary": "Получить записи текущего пользователя на курсы",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/internal_features_theme_users_transport_http.ThemeUserDTOResponse"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/themes_user/{id}": {
             "get": {
-                "description": "Получение конкретной темы пользователя в системе по ее ID",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Возвращает запись текущего пользователя на курс по её ID с актуальными итогами Lessons. При временной недоступности Lessons возвращает сведения о записи, progress_status=unavailable и null в полях прогресса.",
                 "produces": [
                     "application/json"
                 ],
@@ -1509,8 +1619,26 @@ const docTemplate = `{
                             "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "ThemeUser not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
                         }
@@ -1548,71 +1676,20 @@ const docTemplate = `{
                             "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
                         }
                     },
-                    "404": {
-                        "description": "ThemeUser not found",
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
                         }
                     },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
-                        }
-                    }
-                }
-            },
-            "patch": {
-                "description": "Изменение информации об уже существующем в системе теме пользователя\nОграничение: ` + "`" + `completed` + "`" + ` не может быть выставлен как null",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "themes_user"
-                ],
-                "summary": "Изменение темы пользователя",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID изменяемой темы пользователя",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "PatchThemeUser тело запроса",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/internal_features_theme_users_transport_http.PatchThemeUserRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Успешное изменение темы пользователя",
-                        "schema": {
-                            "$ref": "#/definitions/internal_features_theme_users_transport_http.PatchThemeUserResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad request",
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "ThemeUser not found",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
                         }
@@ -1790,6 +1867,18 @@ const docTemplate = `{
                             "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "User not found",
                         "schema": {
@@ -1870,41 +1959,6 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "github_com_LayMan011_Golang-My-Study_internal_core_domain.ThemeUser": {
-            "type": "object",
-            "properties": {
-                "additionAt": {
-                    "type": "string"
-                },
-                "completed": {
-                    "type": "boolean"
-                },
-                "completedAt": {
-                    "type": "string"
-                },
-                "completedLessons": {
-                    "type": "integer"
-                },
-                "id": {
-                    "type": "integer"
-                },
-                "percentages": {
-                    "type": "integer"
-                },
-                "themeID": {
-                    "type": "integer"
-                },
-                "totalLessons": {
-                    "type": "integer"
-                },
-                "userID": {
-                    "type": "integer"
-                },
-                "version": {
-                    "type": "integer"
-                }
-            }
-        },
         "github_com_LayMan011_Golang-My-Study_internal_core_transport_http_response.ErrorResponse": {
             "type": "object",
             "properties": {
@@ -1915,17 +1969,6 @@ const docTemplate = `{
                 "message": {
                     "type": "string",
                     "example": "short human-readable message"
-                }
-            }
-        },
-        "github_com_LayMan011_Golang-My-Study_internal_core_transport_http_types.Nullable-bool": {
-            "type": "object",
-            "properties": {
-                "set": {
-                    "type": "boolean"
-                },
-                "value": {
-                    "type": "boolean"
                 }
             }
         },
@@ -2315,16 +2358,26 @@ const docTemplate = `{
         "internal_features_statistics_transport_http.GetstatisticsResponse": {
             "type": "object",
             "properties": {
+                "progress_status": {
+                    "type": "string",
+                    "enum": [
+                        "available",
+                        "unavailable"
+                    ]
+                },
                 "themes_average_completion_time": {
                     "type": "string",
+                    "x-nullable": true,
                     "example": "1m37.110886s"
                 },
                 "themes_completed": {
                     "type": "integer",
+                    "x-nullable": true,
                     "example": 1
                 },
                 "themes_completed_rate": {
                     "type": "number",
+                    "x-nullable": true,
                     "example": 100
                 },
                 "themes_created": {
@@ -2357,32 +2410,13 @@ const docTemplate = `{
                     "type": "string",
                     "example": "2026-02-26T10:30:00Z"
                 },
-                "completed": {
-                    "type": "boolean",
-                    "example": false
-                },
-                "completed_at": {
-                    "type": "string",
-                    "example": "null"
-                },
-                "completed_lessons": {
-                    "type": "integer"
-                },
                 "id": {
                     "type": "integer",
                     "example": 1
                 },
-                "percentages": {
-                    "type": "integer",
-                    "example": 0
-                },
                 "theme_id": {
                     "type": "integer",
                     "example": 3
-                },
-                "total_lessons": {
-                    "type": "integer",
-                    "example": 50
                 },
                 "user_id": {
                     "type": "integer",
@@ -2390,7 +2424,7 @@ const docTemplate = `{
                 },
                 "version": {
                     "type": "integer",
-                    "example": 2
+                    "example": 1
                 }
             }
         },
@@ -2403,14 +2437,18 @@ const docTemplate = `{
                 },
                 "completed": {
                     "type": "boolean",
+                    "x-nullable": true,
                     "example": false
                 },
                 "completed_at": {
                     "type": "string",
+                    "x-nullable": true,
                     "example": "null"
                 },
                 "completed_lessons": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true,
+                    "example": 25
                 },
                 "id": {
                     "type": "integer",
@@ -2418,7 +2456,15 @@ const docTemplate = `{
                 },
                 "percentages": {
                     "type": "integer",
+                    "x-nullable": true,
                     "example": 0
+                },
+                "progress_status": {
+                    "type": "string",
+                    "enum": [
+                        "available",
+                        "unavailable"
+                    ]
                 },
                 "theme_id": {
                     "type": "integer",
@@ -2426,6 +2472,7 @@ const docTemplate = `{
                 },
                 "total_lessons": {
                     "type": "integer",
+                    "x-nullable": true,
                     "example": 50
                 },
                 "user_id": {
@@ -2438,10 +2485,7 @@ const docTemplate = `{
                 }
             }
         },
-        "internal_features_theme_users_transport_http.PatchThemeUserRequest": {
-            "type": "object"
-        },
-        "internal_features_theme_users_transport_http.PatchThemeUserResponse": {
+        "internal_features_theme_users_transport_http.ThemeUserDTOResponse": {
             "type": "object",
             "properties": {
                 "addition_at": {
@@ -2450,14 +2494,18 @@ const docTemplate = `{
                 },
                 "completed": {
                     "type": "boolean",
+                    "x-nullable": true,
                     "example": false
                 },
                 "completed_at": {
                     "type": "string",
+                    "x-nullable": true,
                     "example": "null"
                 },
                 "completed_lessons": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true,
+                    "example": 25
                 },
                 "id": {
                     "type": "integer",
@@ -2465,7 +2513,15 @@ const docTemplate = `{
                 },
                 "percentages": {
                     "type": "integer",
+                    "x-nullable": true,
                     "example": 0
+                },
+                "progress_status": {
+                    "type": "string",
+                    "enum": [
+                        "available",
+                        "unavailable"
+                    ]
                 },
                 "theme_id": {
                     "type": "integer",
@@ -2473,6 +2529,7 @@ const docTemplate = `{
                 },
                 "total_lessons": {
                     "type": "integer",
+                    "x-nullable": true,
                     "example": 50
                 },
                 "user_id": {
