@@ -1,0 +1,148 @@
+name: study-joint
+
+# make joint-up передаёт распакованные исходники закреплённого коммита.
+x-lessons-context: &lessons-context "${LESSONS_BUILD_CONTEXT:-./out/lessons-build-context}"
+
+x-lessons-db-client: &lessons-db-client
+  PGHOST: lessons-postgres
+  PGPORT: "5432"
+  PGUSER: ${LESSONS_PGUSER:?set LESSONS_PGUSER in .env}
+  PGPASSWORD: ${LESSONS_PGPASSWORD:?set LESSONS_PGPASSWORD in .env}
+  PGDATABASE: ${LESSONS_PGDATABASE:?set LESSONS_PGDATABASE in .env}
+  PGSSLMODE: ${LESSONS_PGSSLMODE:-disable}
+
+services:
+  project-postgres:
+    image: postgres:18.1-bookworm
+    environment: &progress-db
+      POSTGRES_USER: &progress-db-user ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: &progress-db-password ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    volumes:
+      - progress-pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  project-postgres-migrate:
+    image: migrate/migrate:v4.19.1
+    environment:
+      PGUSER: *progress-db-user
+      PGPASSWORD: *progress-db-password
+    volumes:
+      - ./migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=postgres://project-postgres:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}?sslmode=disable
+      - up
+    depends_on:
+      project-postgres:
+        condition: service_healthy
+
+  project-redis:
+    image: redis:8.6-alpine
+    environment:
+      REDIS_PASSWORD: &redis-password ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    command: ["redis-server", "--requirepass", *redis-password]
+    volumes:
+      - progress-redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  lessons-postgres:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_USER: ${LESSONS_PGUSER:?set LESSONS_PGUSER in .env}
+      POSTGRES_PASSWORD: ${LESSONS_PGPASSWORD:?set LESSONS_PGPASSWORD in .env}
+      POSTGRES_DB: ${LESSONS_PGDATABASE:?set LESSONS_PGDATABASE in .env}
+    volumes:
+      - lessons-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  lessons-migrate:
+    build:
+      context: *lessons-context
+      target: migrate
+      args:
+        GOOSE_VERSION: v3.24.1
+    environment: *lessons-db-client
+    depends_on:
+      lessons-postgres:
+        condition: service_healthy
+
+  lessons:
+    build:
+      context: *lessons-context
+      target: app
+    environment:
+      <<: *lessons-db-client
+      GRPC_ADDR: ":9092"
+      SHUTDOWN_TIMEOUT: ${LESSONS_SHUTDOWN_TIMEOUT:-5s}
+      LOG_LEVEL: ${LESSONS_LOG_LEVEL:-debug}
+      PG_TIMEOUT: ${LESSONS_PG_TIMEOUT:-5s}
+    healthcheck:
+      test: ["CMD", "/lessonsd", "healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    stop_grace_period: 15s
+    depends_on:
+      lessons-migrate:
+        condition: service_completed_successfully
+
+  progress:
+    build:
+      context: .
+      dockerfile: progress.joint.dockerfile
+      ssh: [default]
+      secrets:
+        - github_known_hosts
+    environment:
+      <<: *progress-db
+      HTTP_ADDR: ":5050"
+      HTTP_SHUTDOWN_TIMEOUT: ${HTTP_SHUTDOWN_TIMEOUT:-30s}
+      LESSONS_GRPC_ADDR: lessons:9092
+      SECTER_KEY_FOR_JWT: ${SECTER_KEY_FOR_JWT:?set SECTER_KEY_FOR_JWT in .env}
+      POSTGRES_HOST: project-postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_TIMEOUT: ${POSTGRES_TIMEOUT:-10s}
+      REDIS_ADDR: project-redis:6379
+      REDIS_PASSWORD: *redis-password
+      REDIS_DATABASE: ${REDIS_DATABASE:-0}
+      REDIS_TIMEOUT: ${REDIS_TIMEOUT:-5s}
+      LOGGER_LEVEL: ${LOGGER_LEVEL:-DEBUG}
+      LOGGER_FOLDER: /app/out/logs
+      TIME_ZONE: ${TIME_ZONE:-UTC}
+    ports:
+      - "127.0.0.1:${JOINT_HTTP_PORT:-5050}:5050"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5050/swagger/doc.json"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    stop_grace_period: ${JOINT_PROGRESS_STOP_GRACE_PERIOD:-35s}
+    depends_on:
+      project-postgres-migrate:
+        condition: service_completed_successfully
+      project-redis:
+        condition: service_healthy
+      lessons:
+        condition: service_healthy
+
+secrets:
+  github_known_hosts:
+    file: "${GITHUB_KNOWN_HOSTS_FILE:-${HOME}/.ssh/known_hosts}"
+
+volumes:
+  progress-pgdata:
+  lessons-pgdata:
+  progress-redis-data:

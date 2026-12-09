@@ -1,9 +1,8 @@
-# Для справки файл .env не требуется.
+# Для справки файл .env не требуется. Цели joint-* читают .env через Compose.
 # Без явной цели make по-прежнему запускает env-up.
-ifneq ($(filter-out help,$(or $(MAKECMDGOALS),env-up)),)
+ifneq ($(filter-out help joint-up joint-down,$(or $(MAKECMDGOALS),env-up)),)
 include .env
 endif
-export
 
 export PROJECT_ROOT=${shell pwd}
 
@@ -173,3 +172,23 @@ test: ## Запустить все тесты с race detector.
 
 help: ## Показать команды Makefile и пояснения к ним.
 	@awk 'BEGIN { FS = ":.*## " } /^[a-zA-Z0-9_-]+:.*## / { printf "  %-22s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+# Коммит тега api/lessonspb/v0.2.0, используемого в go.mod.
+LESSONS_JOINT_COMMIT := 583ab6e6a1758c02428c190d5e568416d5b2a3fd
+
+.PHONY: joint-up joint-down
+
+joint-up: ## Собрать и запустить progress и Lessons в общем Compose.
+	@set -eu; \
+	workdir=$$(mktemp -d); \
+	trap 'rm -rf "$$workdir"' EXIT; \
+	mkdir "$$workdir/source"; \
+	printf 'Fetching Lessons at %s\n' "$(LESSONS_JOINT_COMMIT)"; \
+	git -C "$$workdir" init --quiet; \
+	git -C "$$workdir" fetch --quiet --depth=1 git@github.com:diekinari/lessons.git "$(LESSONS_JOINT_COMMIT)"; \
+	git -C "$$workdir" archive --format=tar --output="$$workdir/lessons.tar" FETCH_HEAD; \
+	tar -xf "$$workdir/lessons.tar" -C "$$workdir/source"; \
+	LESSONS_BUILD_CONTEXT="$$workdir/source" docker compose --env-file .env -f docker-compose.joint.yaml up -d --build --wait
+
+joint-down: ## Остановить совместное окружение Docker Compose.
+	@docker compose --env-file .env -f docker-compose.joint.yaml down
