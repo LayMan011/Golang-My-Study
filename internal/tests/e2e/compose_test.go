@@ -22,14 +22,11 @@ import (
 
 const composeOverride = `services:
   progress:
-    image: study-joint-progress:latest
     pull_policy: never
     ports: !override ["127.0.0.1::5050"]
   lessons:
-    image: study-joint-lessons:latest
     pull_policy: never
   lessons-migrate:
-    image: study-joint-lessons-migrate:latest
     pull_policy: never
 `
 
@@ -63,21 +60,36 @@ func startStack(t *testing.T) *stack {
 		t: t, root: root, project: "study-joint-e2e-" + uuid.NewString(), override: override,
 		client: &http.Client{Timeout: 10 * time.Second},
 	}
-	t.Logf("Compose project %s", s.project)
 
 	t.Cleanup(func() {
 		if t.Failed() {
 			status, err := s.runCompose("", "ps", "-a", "--format", "table {{.Service}}\t{{.Status}}")
 			t.Logf("Compose status: %v\n%s", err, status)
 		}
-		if _, err := s.runCompose("", "down", "--volumes"); err != nil {
+		if _, err := s.runCompose("", "down", "--volumes", "--rmi", "local"); err != nil {
 			t.Errorf("remove test project: %v", err)
 		}
 		s.client.CloseIdleConnections()
 	})
 
+	s.build()
 	s.up()
 	return s
+}
+
+func (s *stack) build() {
+	s.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "make", "joint-build")
+	cmd.Dir = s.root
+	// Compose uses the same project name for image tags during build and up.
+	cmd.Env = append(os.Environ(), "COMPOSE_PROJECT_NAME="+s.project)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		s.t.Fatalf("build images for %s: %v\n%s", s.project, errors.Join(err, ctx.Err()), out)
+	}
 }
 
 func (s *stack) runCompose(input string, args ...string) (string, error) {
@@ -138,7 +150,7 @@ func (s *stack) request(method, path string, user actor, payload object, codes .
 		}
 		body = bytes.NewReader(data)
 	}
-	
+
 	req, err := http.NewRequest(method, s.apiURL+path, body)
 	if err != nil {
 		s.t.Fatal(err)
@@ -192,7 +204,7 @@ func fields(t *testing.T, response, expected object) {
 		if number, ok := want.(int); ok {
 			want = float64(number)
 		}
-		
+
 		actual, exists := response[key]
 		if !exists || !reflect.DeepEqual(actual, want) {
 			t.Fatalf("%s: expected %#v, got %#v (present: %t)", key, want, actual, exists)
